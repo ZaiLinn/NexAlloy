@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-29",
+  "scope": "Static analysis of Twitch 32.2.0 installed on the connected device; no Twitch patch implemented or injected.",
+  "publication": "Local only; no GitHub push requested.",
+  "input": {
+    "package": "tv.twitch.android.app",
+    "version": "32.2.0",
+    "version_code": 3202006,
+    "apk": "/private/tmp/twitch-analysis/base.apk",
+    "sha256": "2beac790fccaf56f1d6312e98cb7913ca2443f8dba55e8cdc39a30e5070277aa",
+    "class_count": 54005,
+    "min_sdk": 32,
+    "target_sdk": 36,
+    "package_evidence": "ev_656ae82975645f60a37e09fe54e05db08d712b34ec08fe465a4689646bf22ae4"
+  },
+  "findings": [
+    {
+      "topic": "Display/feed ads",
+      "status": "Observed static implementation",
+      "entrypoints": [
+        "tv.twitch.android.shared.display.ads.DisplayAdContainer.onMeasure(int,int)",
+        "tv.twitch.android.shared.in_feed_ads.InFeedAdDisplayAdContainer.onMeasure(int,int)"
+      ],
+      "observation": "Dedicated ad containers calculate nonzero creative dimensions; feed container has a dedicated height provider.",
+      "implementation_candidate": "Filter ad models or binders and collapse dedicated ad containers without altering normal feed items. Hiding views alone does not prove ad requests or playback stop.",
+      "evidence": [
+        "ev_468d3a353fb19708d6fce63d4dd00d70084c3322afccb85c34a2043359054162",
+        "ev_0016195b35d8c0f1a3f31e8032cd1fd4ca8ea50cc5660786e37904abcb052b70"
+      ]
+    },
+    {
+      "topic": "Stitched playback ads",
+      "status": "Observed static support; server behavior not captured",
+      "entrypoints": [
+        "com.twitchrn.player.PlaybackSlot.handleMetadata(String,ByteBuffer)",
+        "com.twitchrn.player.PlaybackSlot.routeAdCue(String)",
+        "com.twitchrn.player.AdMetadataCueRouter.route(String,boolean,String)"
+      ],
+      "observation": "Media-player text metadata is routed to ad handling. The router recognizes twitch-stitched-ad, twitch-stream-source, twitch-maf-ad and twitch-ad-quartile markers. Stitched markers feed an ad-duration expiry budget.",
+      "evidence": [
+        "ev_05f8816aca0f2f314b08ca68d77565abf59f0b2430fae80cd70fc7e6ded2fa74",
+        "ev_740af09fb49b448793dd3480aa36a20f224f1c33a8ed77841e79be73719bffb0",
+        "ev_7c6d81449d314092fdccaedb460f70f7fca4e77cad6e47a2bcc2a69c08c15aca",
+        "ev_9cd7411264734f84f75ef6a22ddd7773ac0b0415bf4c74f294cee2e8f7f6c555"
+      ],
+      "limitation": "Router Java source has decompiler switch-recovery warnings; exact branch control flow is not relied on here."
+    },
+    {
+      "topic": "Ad state reset",
+      "status": "Observed method bodies; removal effectiveness is not established",
+      "entrypoints": [
+        "com.twitchrn.player.PlaybackSlot.endStuckAd()",
+        "com.twitchrn.player.TwitchAdStateModule.reset$twitch_rn_player_release(boolean)"
+      ],
+      "observation": "The stuck-ad handler resets the RN ad-state module. The reset method updates generated or legacy state with a no-ad map; these method bodies do not reload or switch the media stream.",
+      "conclusion": "Forcing no-ad UI state or blocking cue reporting is insufficient evidence of removing stitched video segments.",
+      "evidence": [
+        "ev_a7cc7d8ba13cd4ed951498f14d9adf69f68179bc372409b0fa8e14b0faedb828",
+        "ev_400b694f02050af054c6fde933f4e039b1810cbe1175618988e6a2d0939cf8f0"
+      ]
+    },
+    {
+      "topic": "Playback-source control",
+      "status": "Observed candidate hook; not a proven bypass",
+      "entrypoints": [
+        "com.twitchrn.player.PlaybackSlot.setStreamUrl(String)",
+        "com.twitchrn.player.PlaybackSlot.setSourceGroup(String)",
+        "com.twitchrn.player.PlaybackSlot.applyRequestedSourceGroup()"
+      ],
+      "observation": "Source-group selection checks the IVS player available groups and calls MediaPlayer.setSourceGroup(name,true).",
+      "next_validation": "Capture actual available groups, HLS playlists and ad transitions; verify whether a live-content source remains available during the ad pod and whether switching maintains playback.",
+      "evidence": [
+        "ev_18c561ab77e4c6aa492759604f826122544af367cefb7f2fb4c269684749a402",
+        "ev_04e665b1714c2618b352457c2f1952dd6afb3883ae4cd7a537fd66f93aef9323"
+      ]
+    },
+    {
+      "topic": "Tracking is separate from delivery",
+      "status": "Observed static implementation",
+      "entrypoint": "tv.twitch.android.shared.ads.network.a.a(String)",
+      "observation": "This method forwards to BountyService.trackUrl(String). Blocking this tracking call is not proof of blocking ad delivery.",
+      "evidence": [
+        "ev_8232f7014f8eb42ba4c336d14b8b38f806a0ad3210a39456a26f06440c709f14"
+      ]
+    },
+    {
+      "topic": "Audio ads",
+      "status": "Models observed; delivery path not traced",
+      "observation": "AudioAdsPod contains List<AudioAd>; actual audio-ad serving was not tested.",
+      "evidence": [
+        "ev_e53b1139d0ed5a4c7fd0309cfe109f3cf1d004eb5c0fea2da3fca9a27fcf11df"
+      ]
+    }
+  ],
+  "implementation_order": [
+    "Add a separate display/feed-ad patch under revanced/twitch using the existing app registry and hook utilities.",
+    "Trace stream request and IVS source-group behavior with a controlled live-ad replay before promising pre-roll/mid-roll removal.",
+    "Keep display hiding and experimental playback-ad handling as separate toggles and preserve ordinary media and error propagation."
+  ],
+  "limits": [
+    "No live HLS capture, ad-free playback test or performance test was performed.",
+    "The 31307100-byte assets/index.android.bundle has Hermes bytecode magic c61fbc03c103191f; its full JS logic was not decompiled.",
+    "The arm64 split and native player implementation were not inspected.",
+    "Not all server experiments, audio-ad variants, logged-in/out modes or old Twitch versions were covered."
+  ]
+}

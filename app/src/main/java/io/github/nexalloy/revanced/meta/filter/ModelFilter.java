@@ -5,7 +5,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Ported from Threads Sieve (dev.threads.sieve.ModelFilter).
@@ -16,6 +18,21 @@ public final class ModelFilter {
     private final boolean homeS, homeT, replyS, replyT;
     private final Method immutable;
     private final Class<?> paging, thread, container, feedRow, packedMedia;
+
+    /**
+     * Paging re-emits the whole accumulated row list on every page append, so
+     * without memoization each emission re-filters every previously seen row
+     * and the total cost of a scroll session grows quadratically. Two identity
+     * caches keep that linear: row -> filtered outcome (the row itself, a
+     * rebuilt row, or DROPPED) and media -> blocked decision. Model instances
+     * are stable across emissions; the maps are cleared on overflow so they
+     * never retain a feed indefinitely.
+     */
+    private static final Object DROPPED = new Object();
+    private final Map<Object, Object> rowMemo =
+            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+    private final Map<Object, Boolean> blockedMemo =
+            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
 
     public ModelFilter(
             ClassLoader loader, ScriptFilter script,
@@ -53,27 +70,46 @@ public final class ModelFilter {
 
     public Object homeState(Object state) throws Exception {
         if (!paging.isInstance(state)) return state;
+        if (rowMemo.size() > 8192) rowMemo.clear();
         List<?> original = (List<?>) field(state, "A06");
-        ArrayList<Object> result = new ArrayList<>();
+        ArrayList<Object> result = new ArrayList<>(original.size());
         boolean changed = false;
         for (Object row : original) {
             if (!feedRow.isInstance(row)) {
                 result.add(row);
                 continue;
             }
+            Object cached = rowMemo.get(row);
+            if (cached != null) {
+                if (cached == DROPPED) {
+                    changed = true;
+                } else {
+                    if (cached != row) changed = true;
+                    result.add(cached);
+                }
+                continue;
+            }
+            Object filtered;
             Object model = field(row, "A00");
             List<?> items = (List<?>) field(model, "A08");
             if (!items.isEmpty() && blockedItem(items.get(0), homeS, homeT)) {
-                changed = true;
-                continue;
+                filtered = DROPPED;
+            } else {
+                List<?> clean = filterItems(items, null, true);
+                if (clean != items) {
+                    model = copyThread(model, clean);
+                    filtered = construct(feedRow, new Object[]{model});
+                } else {
+                    filtered = row;
+                }
             }
-            List<?> clean = filterItems(items, null, true);
-            if (clean != items) {
-                model = copyThread(model, clean);
-                row = construct(feedRow, new Object[]{model});
+            rowMemo.put(row, filtered);
+            if (filtered == DROPPED) {
                 changed = true;
+            } else {
+                if (filtered != row) changed = true;
+                result.add(filtered);
             }
-            result.add(row);
         }
         if (!changed) return state;
         return construct(paging, new Object[]{
@@ -141,33 +177,73 @@ public final class ModelFilter {
 
     private boolean blockedMedia(Object media, boolean s, boolean t) throws Exception {
         if (media == null || (!s && !t)) return false;
+        if (blockedMemo.size() > 16384) blockedMemo.clear();
+        Boolean cached = blockedMemo.get(media);
+        if (cached != null) return cached;
         Object caption = call(media, "A33");
-        return caption != null && script.blocks((CharSequence) call(caption, "Csa"), s, t);
+        boolean blocked = caption != null && script.blocks((CharSequence) call(caption, "Csa"), s, t);
+        blockedMemo.put(media, blocked);
+        return blocked;
     }
+
+    /**
+     * Reflection metadata lookups (getDeclaredField/getMethod/getDeclaredConstructors)
+     * are expensive and this filter runs on the main-thread flow path for every feed
+     * page; caching them is what keeps scrolling smooth. Keys embed the exact class,
+     * so lookups keep the same semantics as the uncached getDeclaredField/getMethod
+     * calls of the reference implementation.
+     */
+    private static final ConcurrentHashMap<String, Field> FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Method> METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Constructor<?>> CTOR_CACHE = new ConcurrentHashMap<>();
 
     public static String mediaId(Object media) throws Exception {
         return media == null ? null : (String) field(field(media, "A04"), "AAb");
     }
 
     public static Object field(Object target, String name) throws Exception {
-        Field f = target.getClass().getDeclaredField(name);
-        f.setAccessible(true);
+        Class<?> type = target.getClass();
+        Field f = FIELD_CACHE.get(type.getName() + '#' + name);
+        if (f == null) {
+            try {
+                f = type.getDeclaredField(name);
+            } catch (NoSuchFieldException e) {
+                throw new RuntimeException(e);
+            }
+            f.setAccessible(true);
+            FIELD_CACHE.put(type.getName() + '#' + name, f);
+        }
         return f.get(target);
     }
 
     private static Object call(Object target, String name) throws Exception {
-        Method method = target.getClass().getMethod(name);
-        method.setAccessible(true);
-        return method.invoke(target);
+        Class<?> type = target.getClass();
+        Method m = METHOD_CACHE.get(type.getName() + '#' + name);
+        if (m == null) {
+            try {
+                m = type.getMethod(name);
+            } catch (NoSuchMethodException e) {
+                throw new RuntimeException(e);
+            }
+            m.setAccessible(true);
+            METHOD_CACHE.put(type.getName() + '#' + name, m);
+        }
+        return m.invoke(target);
     }
 
     private static Object construct(Class<?> type, Object[] args) throws Exception {
-        for (Constructor<?> c : type.getDeclaredConstructors()) {
-            if (c.getParameterCount() == args.length) {
-                c.setAccessible(true);
-                return c.newInstance(args);
+        Constructor<?> c = CTOR_CACHE.get(type);
+        if (c == null) {
+            for (Constructor<?> candidate : type.getDeclaredConstructors()) {
+                if (candidate.getParameterCount() == args.length) {
+                    c = candidate;
+                    break;
+                }
             }
+            if (c == null) throw new NoSuchMethodException(type.getName());
+            c.setAccessible(true);
+            CTOR_CACHE.put(type, c);
         }
-        throw new NoSuchMethodException(type.getName());
+        return c.newInstance(args);
     }
 }

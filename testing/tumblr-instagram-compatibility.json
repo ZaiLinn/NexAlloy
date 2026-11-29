@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-29",
+  "tumblr": {
+    "package": "com.tumblr",
+    "version": "47.3.0.110",
+    "apk_sha256": "94d6248081649c2665763e9179d216000f405574d5141d6fdd47b6cba7eb0330",
+    "package_evidence": "ev_ddfe7df4d42eda0e954ea6cd78247a62fce283aa9bb70e6f698f327a5da3516e",
+    "model_evidence": [
+      "ev_036db77a22fdc55b08b526cc213a5a3ddd6e4e7a1c989c992370201caa864070",
+      "ev_83037c8666f0e2dd7bfb652f02ca81d84d5fb5b2d7ab36df818dea9610a9e8b0",
+      "ev_971de2d3b1471c0d1a1bddde07bf5b0c8df2bd003bdfbe71ae4b80280aa48ae7"
+    ],
+    "prompt_evidence": [
+      "ev_9567c1ba51edd9ccf42b000fa699451625f3d057d2429f0a3e72d311036e2736",
+      "ev_70d21a940432c632a6a0bfeb421df08ef32ed8b9286d01633f77eff2786f8eca"
+    ],
+    "toolbar_ids": [
+      "tumblrmart_button_top_bar",
+      "premium_button_top_bar"
+    ],
+    "model_policy": "Exact ad enum types plus sponsored label; source list, unknown entries and pagination retained. Nullable interstitial slot removed; own upsell views suppressed.",
+    "device": {
+      "serial": "111680cd",
+      "process": 24252,
+      "module": "release 2.0.165",
+      "scope_enabled": true,
+      "scope_recommendation_packaged": true,
+      "toolbar": "Both icons absent in screenshot; native log toolbar icons hidden=2.",
+      "timeline": "Native logs removed 1, 2 and 1 ad items in separate batches.",
+      "premium_prompt": "2.0.164 logs confirmed suppression at 15:38:40, 15:39:10 and 15:39:40; same prompt hooks retained in 2.0.165.",
+      "toolbar_host": "com.tumblr.ui.activity.RootActivity.onCreate(Bundle)",
+      "screenshot": "/private/tmp/tumblr-after165/screen.png",
+      "log": "/data/adb/lspd/log/modules_2026-11-29T13:55:38.627509.log",
+      "limitations": "Selected dashboard checks only; not every ad provider or server experiment was exercised."
+    },
+    "toolbar_host_evidence": "ev_a5d353b4f702735c2d176bd953c02992ea22e24352768e116ad320ddcb3a44b1"
+  },
+  "instagram": {
+    "version": "457.0.0.55.73",
+    "verified_module_version": "2.0.160",
+    "shortcode": "Df2jPDzuLRv",
+    "old_file": {
+      "width": 1080,
+      "height": 624,
+      "bytes": 101032
+    },
+    "saved_file": {
+      "width": 2048,
+      "height": 1184,
+      "bytes": 238487,
+      "device_path": "/sdcard/Pictures/Instagram/IG_4032565482865865839_1795936416465.jpg"
+    },
+    "verification": "JPEG frame header read from actual saved file; no resizing or transcoding by module.",
+    "method": "Refresh signed media-info candidates using the current session; select higher-area photo with the requested media ID.",
+    "changes_since_device_check": "2.0.162 replaces readNBytes with a bounded stream reader for older Android support."
+  },
+  "namespace_layout": {
+    "morphe_apps": [
+      "youtube",
+      "music",
+      "reddit"
+    ],
+    "revanced_apps": [
+      "facebook",
+      "twitter",
+      "tumblr",
+      "scpreader",
+      "meta",
+      "googlephotos"
+    ],
+    "shared_infrastructure_preserved": true,
+    "patch_preference_names_unchanged": true
+  },
+  "tests": {
+    "jvm_tests": 42,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "log": "/private/tmp/tumblr-analysis/165-build.log"
+  },
+  "artifact": {
+    "version": "2.0.165",
+    "build_type": "release",
+    "sha256": "691b66050de9f6dcc6d186702395232a107bd959f9167373fced7a2a02c160b8",
+    "signature_verified": true,
+    "installed": true,
+    "workspace_dirty_at_build": true
+  },
+  "publication": "Local only; user requested no further GitHub push."
+}

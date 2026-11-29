@@ -31,7 +31,7 @@ android {
     defaultConfig {
         applicationId = "io.github.zailinn.nexalloy"
         targetSdk = 37
-        versionCode = 158
+        versionCode = 166
         versionName = "2.0.$versionCode"
         val patchVersion = Properties().apply {
             rootProject.file("morphe-patches/gradle.properties").inputStream().use { load(it) }

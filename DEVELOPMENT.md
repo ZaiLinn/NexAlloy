@@ -256,7 +256,7 @@ patch toggles, the Xposed scope list and Android package queries. The five Faceb
 patches reuse `PatchExecutor`, the cached direct finders and `hookMethod`; no
 second discovery/cache/settings service is bundled.
 
-The 1.27 ad anchors remain in `morphe/facebook/ad/Fingerprints.kt`. On 588, reject
+The 1.27 ad anchors remain in `revanced/facebook/ad/Fingerprints.kt`. On 588, reject
 static `(int)->String` string-table helpers and distinguish void Reels dispatchers
 from the `ListenableFuture` query factory. Legacy ad-break state-machine rules run
 only below major version 588. Keep these legacy paths when adding newer bindings.
@@ -270,8 +270,8 @@ ANDROID_HOME=/path/to/android-sdk \
 FACEBOOK_TEST_APK=/path/to/facebook-588-base.apk \
 X_TEST_APK=/path/to/x-12.46.1-base.apk \
 ./gradlew --offline --no-daemon :app:testDebugUnitTest \
-  --tests 'io.github.nexalloy.morphe.facebook.ad.*' \
-  --tests 'io.github.nexalloy.morphe.twitter.*' \
+  --tests 'io.github.nexalloy.revanced.facebook.ad.*' \
+  --tests 'io.github.nexalloy.revanced.twitter.*' \
   --tests 'io.github.nexalloy.PatchPlanAndRegistryTest'
 ```
 
@@ -323,3 +323,56 @@ donor behavior, including traditional Chinese and Japanese kanji.
 
 Patch Selection is ordered before explanatory preferences on the module's main
 settings page. See the compatibility report for build, tests and device evidence.
+
+
+### Application namespace layout and Tumblr (2.0.165)
+
+Keep YouTube, YouTube Music and Reddit under `io.github.nexalloy.morphe` with
+shared infrastructure. Other application patch packages and mirrored tests live
+under `io.github.nexalloy.revanced`. Update `AppPatchInfo` imports and preserve
+both namespaces' `FingerprintsKt` holder classes in release builds. Existing
+patch display names, which identify user preferences, are unchanged.
+
+Tumblr 47.3.0.110 exposes `getTimelineObjects(): List` on concrete rumblr models.
+The shared hook filters exact ad enum types and the wrapper's sponsored-label
+flag without mutating source lists or pagination. Unknown/null entries and failed
+model reads are retained. `WrappedTimelineResponse.getInterstitialAd` is nullable;
+its separate slot returns null. `AdFreePromptView.show()` and
+`PremiumPromptView.show()` transition their bottom sheets from hidden (5) to
+collapsed (4); skipping these methods and hiding their own views suppresses the
+upsell without touching subscription/account state. `com.tumblr` must appear in
+both manifest queries and `META-INF/xposed/scope.list`; reinstall the module and
+reopen LSPosed to refresh recommended apps, then select Tumblr.
+
+IG photo saving now refreshes authenticated media-info candidates in the download
+worker, preserves returned signed URLs, and selects only higher-area photos for
+the active media ID. Session authorization is attached only to the fixed
+Instagram media-info endpoint, with redirects disabled; it is never logged or
+forwarded to CDN downloads. The example photo was saved at 2048x1184 (238487 bytes)
+on 2.0.160, compared with 1080x624 (101032 bytes) previously. 2.0.162 also uses a
+bounded streaming reader compatible with older supported Android releases.
+
+The two toolbar entry points use the shipped resource names
+`tumblrmart_button_top_bar` and `premium_button_top_bar`. The patch hides only
+views with those resource IDs from the main activity's view tree after creation
+and after layout changes, including asynchronous fragment binding. A device
+check found that framework View attachment/visibility hooks on 2.0.163 did not
+hide these icons, so the patch uses the host's actual `RootActivity.onCreate` entry point instead.
+`JumpoffActivity` is only a launcher trampoline and does not own this toolbar.
+
+### Twitch 32.2.0 (2.0.166)
+
+`revanced/twitch/` reuses the app registry, patch toggles, DexKit cache and hook DSL.
+Native AdEdge responses use the existing `zr.a` no-ad outcome after parsing (so
+response bodies are consumed). Only display and VAST success outcomes change;
+errors remain intact. Browse filtering guards merged lambda `ajj` branch 26 and
+its typed Optional payload; other branches remain untouched. Native ad containers
+collapse to zero height. RN `TwitchVideoAdView.setVastXml` skips player creation
+and posts the matching generated/legacy completion event. A weak per-view gate
+deduplicates props and cancels stale callbacks; event failure falls back to host
+playback. Do not equate these hooks with removing server-stitched live segments.
+
+Run `TWITCH_TEST_APK=/path/base.apk ./gradlew :app:testDebugUnitTest --tests
+'io.github.nexalloy.revanced.twitch.*'`. The 32.2.0 obfuscated bindings require
+revalidation on other Twitch versions. Add Twitch to LSPosed scope after installing.
+All work after the user's local-only instruction stays uncommitted/unpushed.

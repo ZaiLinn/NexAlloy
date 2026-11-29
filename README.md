@@ -24,9 +24,12 @@
 | YouTube Music | `com.google.android.apps.youtube.music` | 9.46.51 |
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
-| Instagram | `com.instagram.android` | — |
+| Instagram | `com.instagram.android` | 457.0.0.55.73 (media downloads) |
 | Threads | `com.instagram.barcelona` | — |
 | Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
+| Reader for SCP Wiki | `ca.vsong.scpreader` | — |
+| Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
+| Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
 | X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
 
 > [!TIP]
@@ -234,10 +237,24 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 
 ### Instagram
 - Hide ads
+- Download the active feed photo, carousel slide or video through the post menu (**Download media**, Instagram 457.0.0.55.73).
+- Photo downloads refresh media information using the current Instagram session and select a higher-resolution signed candidate when available. The reported example was verified at **2048×1184**, compared with the previous 1080×624 preview. Downloads save to `Pictures/Instagram` or `Movies/Instagram` without the system Download Manager.
+
+### Twitch
+- **Hide display ads** removes native feed/display ads and browse Headliners, and collapses dedicated native ad containers.
+- **Block video ads** skips client-side native VAST video/audio responses and the React Native VAST player through its completion event.
+- Adapted for 32.2.0. Server-stitched live pre-roll/mid-roll ads are not covered by these hooks.
+
+### Tumblr
+- **Hide ads** filters sponsored and Blaze posts, native ad placements, ad mediation items and sponsored timeline banners, removes nullable timeline interstitial slots, suppresses ad-free/Premium bottom prompts, and hides the TumblrMart/Premium toolbar icons.
+- Uses the existing NexAlloy patch toggles and model fingerprint resolution; pagination and unknown timeline items are preserved.
 
 ### Threads
 - Hide ads
-- Simplified Chinese content filter
+- Separate simplified and traditional Chinese content filters
+
+### Reader for SCP Wiki
+- Hide the bottom ad banner and ad-removal prompts through the app's existing ads-removed state.
 
 ### Facebook
 - Hide sponsored feed stories and cached ads, Reels/banner ads, in-stream ads, story ads and Marketplace ads.
@@ -249,6 +266,14 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 - Hide the Home Premium upgrade button, live/Spaces banner and live video carousel.
 - Save videos and GIF media through the native Save menu to `Movies/X` (GIF media is provided by X as MP4). Downloads write directly to MediaStore and do not require the system Download Manager.
 - Data filtering follows the XHideAds source; host methods resolve through NexAlloy fingerprints and share one set of hooks.
+
+## Source layout
+
+Application patches live under `app/src/main/java/io/github/nexalloy/`:
+
+- `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
+- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
+- `AppPatchInfo.kt` registers each app's patch list. Tests mirror the application package directories under `app/src/test/java/io/github/nexalloy/`.
 
 ## Building
 

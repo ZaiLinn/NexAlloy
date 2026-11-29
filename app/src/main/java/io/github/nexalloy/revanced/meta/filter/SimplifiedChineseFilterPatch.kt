@@ -1,6 +1,7 @@
 package io.github.nexalloy.revanced.meta.filter
 
 import app.morphe.extension.shared.Logger
+import io.github.nexalloy.PatchExecutor
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.modulePath
 import io.github.nexalloy.patch
@@ -38,15 +39,24 @@ import java.util.zip.ZipFile
 val SimplifiedChineseFilter = patch(
     name = "Filter simplified Chinese posts",
     description = "Hide simplified-Chinese posts and replies (Threads $SUPPORTED_THREADS_VERSION only).",
-) {
+) { installChineseScriptFilter(blockSimplified = true, blockTraditional = false) }
+
+val TraditionalChineseFilter = patch(
+    name = "Filter traditional Chinese posts",
+    description = "Hide traditional-Chinese posts and replies (Threads $SUPPORTED_THREADS_VERSION only).",
+) { installChineseScriptFilter(blockSimplified = false, blockTraditional = true) }
+
+private fun PatchExecutor.installChineseScriptFilter(blockSimplified: Boolean, blockTraditional: Boolean) {
+    val label = if (blockSimplified) "Simplified" else "Traditional"
+
     // Version gate: the obfuscated X.* bindings are locked to this exact release.
     val versionName = appContext.packageManager
         .getPackageInfo(appContext.packageName, 0).versionName
     if (versionName != SUPPORTED_THREADS_VERSION) {
         Logger.printInfo {
-            "Simplified Chinese filter: unsupported Threads version $versionName, skipping"
+            "$label Chinese filter: unsupported Threads version $versionName, skipping"
         }
-        return@patch
+        return
     }
 
     // The OpenCC dictionary ships inside the module APK; read it straight from the APK.
@@ -59,8 +69,11 @@ val SimplifiedChineseFilter = patch(
     }
 
     val loader = classLoader
-    // home_simplified = true, home_traditional = false, reply_simplified = true, reply_traditional = false
-    val filter = ModelFilter(loader, script, true, false, true, false)
+    val filter = ModelFilter(loader, script, blockSimplified, blockTraditional, blockSimplified, blockTraditional)
+
+    // Resolved once: Class.forName on every flow creation showed up as scroll jank.
+    val flowClass = Class.forName(FLOW_CLASS, false, loader)
+    val collectorClass = Class.forName(COLLECTOR_CLASS, false, loader)
 
     // Fail-closed: resolve every hook point before installing anything (Sieve's
     // NoSuchMethodException guard); a missing hook point installs nothing.
@@ -70,10 +83,10 @@ val SimplifiedChineseFilter = patch(
         .declaredConstructors.filter { it.parameterCount == REPLY_CONSTRUCTOR_PARAMETER_COUNT }
     if (homeMethods.isEmpty() || replyConstructors.isEmpty()) {
         Logger.printException {
-            "Simplified Chinese filter: missing hook points " +
+            "$label Chinese filter: missing hook points " +
                 "(home=${homeMethods.size}, replies=${replyConstructors.size}), installing nothing"
         }
-        return@patch
+        return
     }
 
     // Both the For You and the Following feed pass their final display flow through this
@@ -84,7 +97,7 @@ val SimplifiedChineseFilter = patch(
                 val result = param.result ?: return@after
                 if (!fromHomeRepository()) return@after
                 try {
-                    param.result = wrapFlow(result, loader, filter)
+                    param.result = wrapFlow(result, flowClass, collectorClass, filter)
                 } catch (t: Throwable) {
                     // Fail-closed: keep the original flow.
                     failure(t)
@@ -118,7 +131,7 @@ val SimplifiedChineseFilter = patch(
         }
     }
 
-    Logger.printInfo { "Simplified Chinese filter installed (Threads $SUPPORTED_THREADS_VERSION)" }
+    Logger.printInfo { "$label Chinese filter installed (Threads $SUPPORTED_THREADS_VERSION)" }
 }
 
 /** Threads release the obfuscated X.* bindings were verified against. */
@@ -148,12 +161,15 @@ private fun failure(t: Throwable) {
     }
 }
 
-private fun fromHomeRepository(): Boolean {
-    for (frame in Thread.currentThread().stackTrace) {
-        if (frame.className == HOME_REPOSITORY_CLASS) return true
-    }
-    return false
-}
+/**
+ * StackWalker instead of Thread.currentThread().stackTrace: no Throwable allocation
+ * and no full frame array, and the walk short-circuits on the first match. This runs
+ * once per A00 call, which happens on every feed page load during scrolling.
+ */
+private val stackWalker = java.lang.StackWalker.getInstance()
+
+private fun fromHomeRepository(): Boolean =
+    stackWalker.walk { frames -> frames.anyMatch { it.className == HOME_REPOSITORY_CLASS } }
 
 /** Invokes a host method, unwrapping InvocationTargetException like the reference implementation. */
 private fun invokeHost(method: Method, target: Any?, args: Array<Any?>?): Any? {
@@ -170,13 +186,11 @@ private fun invokeHost(method: Method, target: Any?, args: Array<Any?>?): Any? {
  * collect and hands the downstream collector an X.Geo adapter whose emit replaces the
  * paging state with the filtered one. Continuations and return values are passed through.
  */
-private fun wrapFlow(original: Any, loader: ClassLoader, filter: ModelFilter): Any {
-    val flowClass = Class.forName(FLOW_CLASS, false, loader)
-    val collectorClass = Class.forName(COLLECTOR_CLASS, false, loader)
-    return Proxy.newProxyInstance(loader, arrayOf(flowClass)) { _, method, args ->
+private fun wrapFlow(original: Any, flowClass: Class<*>, collectorClass: Class<*>, filter: ModelFilter): Any {
+    return Proxy.newProxyInstance(flowClass.classLoader, arrayOf(flowClass)) { _, method, args ->
         if (method.name == "collect" && args != null && args.size == 2) {
             val downstream = args[0]
-            val adapter = Proxy.newProxyInstance(loader, arrayOf(collectorClass)) { _, emit, values ->
+            val adapter = Proxy.newProxyInstance(collectorClass.classLoader, arrayOf(collectorClass)) { _, emit, values ->
                 if (emit.name == "emit" && values != null && values.size == 2) {
                     val forwarded = values.copyOf()
                     try {
