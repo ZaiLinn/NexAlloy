@@ -258,6 +258,7 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 
 ### Facebook
 - Hide sponsored feed stories and cached ads, Reels/banner ads, in-stream ads, story ads and Marketplace ads.
+- Hide the stories tray strip (Create story, Music, friend requests) at the top of the feed.
 - Ports the Facebook App Ads Remover 1.27 ad rules and adds 588-specific signature checks. Older rules remain; older host APKs and device behavior require separate validation.
 
 ### X (Twitter)
