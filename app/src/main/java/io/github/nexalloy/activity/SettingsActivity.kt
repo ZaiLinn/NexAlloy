@@ -25,7 +25,6 @@ import io.github.nexalloy.R
 import io.github.nexalloy.appPatchConfigurations
 import io.github.nexalloy.common.CHECK_BETA_UPDATES
 import io.github.nexalloy.common.UpdateChecker
-import kotlin.system.exitProcess
 
 class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
 
@@ -81,20 +80,8 @@ class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
         val aliasName = ComponentName(this, SettingsActivity::class.java.name + "Alias")
         menu.findItem(R.id.menu_hide_icon).isChecked =
             packageManager.getComponentEnabledSetting(aliasName) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-
-        val menuDisableAutoCheck = menu.findItem(R.id.menu_disable_auto_check)
-        val menuCheckBetaUpdates = menu.findItem(R.id.menu_check_beta_updates)
-        try {
-            val prefs = mService!!.getRemotePreferences("prefs")
-            menuDisableAutoCheck.isChecked =
-                prefs.getBoolean("disable_auto_check_update", false)
-            menuDisableAutoCheck.isVisible = true
-            menuCheckBetaUpdates.isChecked = prefs.getBoolean(CHECK_BETA_UPDATES, false)
-            menuCheckBetaUpdates.isVisible = true
-        } catch (_: Throwable) {
-            menuDisableAutoCheck.isVisible = false
-            menuCheckBetaUpdates.isVisible = false
-        }
+        menu.findItem(R.id.menu_disable_auto_check).isVisible = false
+        menu.findItem(R.id.menu_check_beta_updates).isVisible = false
         return true
     }
 
@@ -136,13 +123,11 @@ class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         finishAndRemoveTask()
-        exitProcess(0)
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
     class SettingsFragment : PreferenceFragment(), SettingApplication.ServiceStateListener {
         private var mService: XposedService? = null
-        private var autoUpdateChecked = false
         private val updateChecker = UpdateChecker {
             mService?.getRemotePreferences("prefs")?.getBoolean(CHECK_BETA_UPDATES, false) ?: false
         }
@@ -215,12 +200,14 @@ class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
 
             if (!on) {
                 offPreference = Preference(context).apply {
+                    order = -1
                     setSummary(R.string.module_not_activated_summary)
                     isEnabled = false
                     rootScreen.addPreference(this)
                 }
             } else {
                 onCategory = PreferenceCategory(context).apply {
+                    order = -1
                     setTitle(R.string.patch_selection)
 
                     rootScreen.addPreference(this)
@@ -249,8 +236,12 @@ class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
 
         override fun onServiceStateChanged(service: XposedService?) {
             mService = service
+            val hostActivity = activity ?: return
 
-            activity?.runOnUiThread {
+            hostActivity.runOnUiThread {
+                if (!isAdded || hostActivity.isFinishing || hostActivity.isDestroyed) {
+                    return@runOnUiThread
+                }
                 if (service == null) {
                     updateDynamicUI(false)
                     return@runOnUiThread
@@ -265,11 +256,6 @@ class SettingsActivity : Activity(), SettingApplication.ServiceStateListener {
                 }
 
                 updateDynamicUI(isModuleActivated)
-                // Wait for remote preferences before choosing the update channel.
-                if (isModuleActivated && !autoUpdateChecked) {
-                    autoUpdateChecked = true
-                    updateChecker.autoCheckUpdate()
-                }
             }
         }
     }

@@ -152,3 +152,174 @@ package name. The fingerprint test runner supports YouTube
 ```
 
 Check the matched descriptors in `app/build/reports/fingerprints/testDebugUnitTest.json`.
+
+Fingerprint and hook tests silently skip (assumeTrue) when the APKs in
+`app/binaries/` are missing, so a green run can be entirely skipped. After
+running the full suite, verify that nothing was silently skipped:
+
+```sh
+./gradlew :app:testDebugUnitTest
+python3 tools/check_test_skips.py
+```
+
+## Startup cache and prefetch
+
+Debug resolves fingerprints on every process start and does not reuse persisted
+prefetch plans. Release reuses results only when host update time, module APK
+installation path/size/mtime, commit, module version and cache schema match.
+Query identities include the fingerprint's full JVM name or the finder's JVM
+owner and property name. Keep those identities consistent across all accessors.
+
+Successful patches record the fingerprint objects they demand, including calls
+made by their dependencies. A later Release rescan selects only learned plans
+for currently enabled patches, capped at 128 objects and a 1000 ms scheduling
+budget. The first launch without plans resolves on demand. Plans retain names
+across invalidation, never method descriptors. Warm hits can skip finder bodies,
+so they do not remove dependencies recorded on a cold launch.
+
+One prefetch worker limits contention with the patch thread. The per-bridge
+query-cache lock remains reentrant for parent fingerprints. A scheduling budget
+cannot interrupt a native query already in progress; workers must finish before
+the final cache snapshot is saved or their bridge is closed.
+
+The query cache retains up to 1024 entries, allocated on demand. The previous
+512-entry limit evicted 135 entries in a measured YouTube pass. Revisit capacity
+using the eviction/work metrics rather than increasing speculative concurrency.
+
+## Device startup benchmarks
+
+Connect one authorized rooted device with the signed Release module enabled.
+The script leaves feature settings and host data intact; `fresh` removes only
+the module query cache, while `rescan` removes its identity and preserves plans.
+
+```sh
+python3 -m unittest discover -s tools -p 'test_*.py'
+python3 tools/benchmark_startup.py --label release-warm --rounds 5
+python3 tools/benchmark_startup.py --label release-rescan --mode rescan --rounds 3
+python3 tools/benchmark_startup.py --label first-install --mode fresh --rounds 1
+```
+
+Reports and raw logs are under `app/build/reports/startup/`. Warmups are retained
+but excluded from medians. Reports identify the installed APK, host versions,
+process/user, battery temperature and screen state. Module initialization and
+`am start -W` first-frame time are separate measurements; neither establishes
+that streamed content is ready or that every feature works. Failed launches and
+unexpected cold/warm modes make the script return a nonzero exit status.
+Here "warm" means a warm fingerprint cache: the host process is restarted, so
+Android can still report `LaunchState: COLD`. Android's own `am start -W` wait can
+time out before a long rescan finishes. That first-frame value remains null and
+is labelled `timeout`; `--require-first-frame` makes missing frame data fail the
+run instead of accepting an initialization-only measurement.
+
+`NexAlloy startup:` JSON records persistent cache hits/misses, lazy native bridge
+creation, per-stage times, prefetch planned/started/completed/used counts, query
+lock waiting, cache eviction and inclusive query work. Parent-query time also
+appears in the child's inclusive work, so that sum is not CPU or startup time.
+
+## Functional device regression
+
+Use `testing/functional_cases.json` for playback, background audio, captions,
+player controls, Reddit settings search, downloads and filters. Record an actual
+observation and evidence for each case; `blocked` and `not_run` remain distinct
+from a pass. A previous APK's report cannot accept results from a new APK.
+
+```sh
+python3 tools/record_functional_result.py --case music.background --status passed \
+  --detail 'Playback advanced while the launcher was visible for 15 seconds'
+```
+
+The recorder saves a screenshot, foreground activity, installed module identity
+and host version under `app/build/reports/functional/`. Restore any settings
+changed for a test and pass `--settings-restored` when recording that case.
+
+## Runtime Hook & Fingerprint Discipline
+
+1. **Narrow Base DexKit Queries (Heap & Stack Safety)**
+   - Always constrain base `Fingerprint` queries using `accessFlags`, `returnType`, `parameters`, `definingClass`, or `strings` so native candidate counts stay in single digits (`<= 10`).
+   - Instruction `filters` decode FlatBuffers instructions per candidate on the JVM side; overly broad base queries can exhaust the host heap and trigger GC/stack crashes at runtime.
+   - Use `@StrictQuery` when instruction sequences disambiguate multiple candidates, `@SkipTest` for intentional multi-match (`matchAll`) fingerprints, `@AllowAbstract` only for interface/abstract methods invoked via reflection (never hook abstract methods), and `@RequireAppVersion` / `@TargetApp` for version/host scoping.
+2. **Fail-Closed Runtime Semantics**
+   - Unlike build-time patchers, Xposed hooks cannot add interfaces to host classes or synthesize bytecode classes at runtime. Translate upstream helper interfaces via `before`/`after` hooks, `scopedHook`, or `WeakReference`-backed proxies (`createProxy`).
+   - Prefer install-time setting checks when a disabled feature would otherwise hook high-frequency UI, layout, or touch methods.
+3. **Patch Ordering, Resources & UI Constraints**
+   - Feature patches that register entries onto `PreferenceScreen` must run **before** `SettingsHook` (which closes `PreferenceScreen`), and `FeatureOverride` must run after patches that register `insertLiteralOverride` rules.
+   - All preference title/summary keys must exist under `morphe-patches/patches/src/main/resources/addresources` (do not invent missing keys; `key = null` preferences must keep `titleKey` / `summaryKey` null unless explicitly provided).
+   - Locale-overridden `Configuration` contexts must retain module `ResourcesLoader` / asset paths so module drawables and layouts remain resolvable.
+   - Place only plain `.apk` files in `app/binaries/` (never `.apkm` or `.apks` split bundles, which break `FingerprintsKtTest`).
+   - Do not add horizontal slide transitions to the Reddit settings dialog (intentionally omitted to avoid rendering ghosting).
+
+
+## Facebook and X compatibility checks
+
+Facebook ad filtering is registered through `AppPatchInfo`, the existing per-app
+patch toggles, the Xposed scope list and Android package queries. The five Facebook
+patches reuse `PatchExecutor`, the cached direct finders and `hookMethod`; no
+second discovery/cache/settings service is bundled.
+
+The 1.27 ad anchors remain in `morphe/facebook/ad/Fingerprints.kt`. On 588, reject
+static `(int)->String` string-table helpers and distinguish void Reels dispatchers
+from the `ListenableFuture` query factory. Legacy ad-break state-machine rules run
+only below major version 588. Keep these legacy paths when adding newer bindings.
+The old `fb_in_content_ads` render anchor cannot hook the three-argument event
+builder bearing the same literal on 588.
+
+Use an extracted **base.apk** from each supplied APKS for the focused tests:
+
+```sh
+ANDROID_HOME=/path/to/android-sdk \
+FACEBOOK_TEST_APK=/path/to/facebook-588-base.apk \
+X_TEST_APK=/path/to/x-12.46.1-base.apk \
+./gradlew --offline --no-daemon :app:testDebugUnitTest \
+  --tests 'io.github.nexalloy.morphe.facebook.ad.*' \
+  --tests 'io.github.nexalloy.morphe.twitter.*' \
+  --tests 'io.github.nexalloy.PatchPlanAndRegistryTest'
+```
+
+`X12461FingerprintTest` checks all twelve named fingerprints and the conversation
+finder against the supplied 12.46.1 APK. The model regression covers independent
+ad/language filtering, conversation root preservation, supplementary Han text,
+module metadata and null child preservation. Shared hook installation is marked
+complete only after each boundary hook succeeds; missing/ambiguous Home scope
+bindings fail visibly instead of installing an inert filter.
+
+These checks do not establish device behavior, server experiment coverage or
+compatibility of unprovided older Facebook APKs. The input identities, matched
+methods and test results are recorded in `testing/facebook-twitter-compatibility.json`.
+
+
+### X Home live banner follow-up (2.0.155)
+
+The original video-carousel switch does not control the Home live/Spaces pill.
+On the supplied 12.46.1 build, `BroadcastPillPressScale` identifies its UI class;
+the 14-argument `(Flow, callbacks, Modifier, boolean, Composer, int, int)` function
+is the complete Home bar renderer. The patch skips this whole composable while
+retaining the original switch hooks as the legacy path. Its patch name stays
+unchanged so existing preferences survive the update. Actual player methods
+are not hooked.
+
+Device verification observed the red Home LIVE banner on 2.0.154 and its absence
+without a blank row on 2.0.155. The installed hook logged its first invocation.
+See `testing/facebook-twitter-compatibility.json` for the exact input/artifact
+identities and before/after REA screen Evidence. This is a Home header check;
+GIF downloading was outside the 2.0.155 port; the follow-up below adds it.
+
+
+### X media downloads and search filtering (2.0.158)
+
+The media patch resolves video/GIF model variants, downloadability, gallery Save,
+and the immersive video action through semantic fingerprints. It enables the
+native Save menu for downloadable GIFs, selects the highest bitrate MP4 variant,
+and writes directly to MediaStore `Movies/X`. It reuses the shared background
+executor and toast helpers. Downloads do not use the Downloads provider, which
+was removed on the connected device. Pending MediaStore rows are removed on
+failure, and empty/truncated responses fail validation before publishing.
+
+`Filter Chinese search results` is registered separately from `Filter Chinese
+posts`, preserving the existing preference key. The shared URT batch hook admits
+SEARCH_TOP, SEARCH_LATEST and SEARCH_MEDIA; the new flag alone controls language
+filtering in those scopes. People/list searches and profile scopes are excluded.
+The legacy ad patch retains its existing scope. Han classification follows the
+donor behavior, including traditional Chinese and Japanese kanji.
+
+Patch Selection is ordered before explanatory preferences on the module's main
+settings page. See the compatibility report for build, tests and device evidence.

@@ -48,9 +48,10 @@ internal val lithoSpannableStringPatch = patch(
 
     // This hook handles all situations, as it's where the created Spans are stored and later reused.
     TextComponentLookupFingerprint.hookMethod {
-        val contextField = ::textComponentConversionContextField.field
-        val textField = ::textComponentTextField.field
+        val contextField = ::textComponentConversionContextField.field.apply { isAccessible = true }
+        val textField = ::textComponentTextField.field.apply { isAccessible = true }
         after {
+            if (lithoHooks.isEmpty()) return@after
             val data = it.result ?: return@after
             val original = textField.get(data) as? CharSequence ?: return@after
             val context = ConversionContext(contextField.get(it.thisObject) ?: return@after)
@@ -60,12 +61,13 @@ internal val lithoSpannableStringPatch = patch(
 
     // Hook new litho text creation code.
     LithoSpannableStringCreationFingerprint.hookMethod {
-        val contextField = ::lithoTextConversionContextField.field
-        val textField = ::lithoTextHolderTextField.field
-        val constructor = ::lithoTextHolderConstructor.constructor
+        val contextField = ::lithoTextConversionContextField.field.apply { isAccessible = true }
+        val textField = ::lithoTextHolderTextField.field.apply { isAccessible = true }
+        val constructor = ::lithoTextHolderConstructor.constructor.apply { isAccessible = true }
         val fields = constructor.declaringClass.declaredFields.filter { !Modifier.isStatic(it.modifiers) }
             .onEach { it.isAccessible = true }
         before {
+            if (lithoHooks.isEmpty()) return@before
             val holder = it.args[2] ?: return@before
             val original = textField.get(holder) as? CharSequence ?: return@before
             if (original.isEmpty()) return@before

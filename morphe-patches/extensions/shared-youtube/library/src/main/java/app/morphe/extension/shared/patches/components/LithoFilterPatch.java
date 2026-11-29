@@ -224,18 +224,85 @@ public final class LithoFilterPatch {
     private static final StringTrieSearch pathSearchTree = new StringTrieSearch();
     private static final StringTrieSearch identifierSearchTree = new StringTrieSearch();
 
+    /**
+     * Search trees of the filters that apply only to the watch page, which are not
+     * searched at all while the watch page is not active.
+     */
+    private static final StringTrieSearch watchPagePathSearchTree = new StringTrieSearch();
+    private static final StringTrieSearch watchPageIdentifierSearchTree = new StringTrieSearch();
+
+    /**
+     * If the regular watch page (video player) is active.
+     * Set by the app from its player type. Read from the litho layout threads.
+     * <p>
+     * The app must keep this in sync with its own player state before it registers any
+     * watch page only filter: YouTube wires it from its PlayerType, and an app that has
+     * no player state of its own (such as YouTube Music today) must either add the wiring
+     * or leave the scope unused, because the flag defaults to an inactive watch page.
+     */
+    private static volatile boolean isWatchPageActive;
+
+    /**
+     * Injection point.
+     * Called by the app when its player type changes.
+     */
+    public static void setWatchPageActive(boolean active) {
+        isWatchPageActive = active;
+    }
+
+    /**
+     * Instrumentation counters of the filter search, so the search volume, the number of
+     * filtered components, and the effect of the watch page scope gating can be observed
+     * on a device without profiling. Counting an atomic long per component is negligible
+     * next to the search itself, and the log line is throttled to at most one per minute.
+     */
+    private static final java.util.concurrent.atomic.AtomicLong searchedCount =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong filteredCount =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong watchPageFilteredCount =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static volatile long lastStatsLoggedAt;
+
+    private static final long STATS_LOG_SEARCH_INTERVAL = 1024L;
+    private static final long STATS_LOG_INTERVAL_MS = 60_000L;
+
+    private static void maybeLogFilterStats() {
+        if (searchedCount.get() % STATS_LOG_SEARCH_INTERVAL != 0) return;
+
+        final long now = System.currentTimeMillis();
+        if (now - lastStatsLoggedAt < STATS_LOG_INTERVAL_MS) return;
+        lastStatsLoggedAt = now;
+
+        Logger.printInfo(() -> "Litho filter stats: searched=" + searchedCount.get()
+                + ", filtered=" + filteredCount.get()
+                + ", watchPageFiltered=" + watchPageFilteredCount.get()
+                + ", watchPageActive=" + isWatchPageActive);
+    }
+
     // custom change
     public static void addFilter(Filter filter) {
-        filterUsingCallbacks(identifierSearchTree, filter,
-                filter.identifierCallbacks, Filter.FilterContentType.IDENTIFIER);
-        filterUsingCallbacks(pathSearchTree, filter,
-                filter.pathCallbacks, Filter.FilterContentType.PATH);
+        if (filter.isWatchPageOnly()) {
+            filterUsingCallbacks(watchPageIdentifierSearchTree, filter,
+                    filter.identifierCallbacks, Filter.FilterContentType.IDENTIFIER);
+            filterUsingCallbacks(watchPagePathSearchTree, filter,
+                    filter.pathCallbacks, Filter.FilterContentType.PATH);
+        } else {
+            filterUsingCallbacks(identifierSearchTree, filter,
+                    filter.identifierCallbacks, Filter.FilterContentType.IDENTIFIER);
+            filterUsingCallbacks(pathSearchTree, filter,
+                    filter.pathCallbacks, Filter.FilterContentType.PATH);
+        }
 
         Logger.printDebug(() -> "Using: "
                 + identifierSearchTree.numberOfPatterns() + " identifier filters"
                 + " (" + identifierSearchTree.getEstimatedMemorySize() + " KB), "
                 + pathSearchTree.numberOfPatterns() + " path filters"
-                + " (" + pathSearchTree.getEstimatedMemorySize() + " KB)");
+                + " (" + pathSearchTree.getEstimatedMemorySize() + " KB), "
+                + watchPageIdentifierSearchTree.numberOfPatterns() + " watch page identifier filters"
+                + " (" + watchPageIdentifierSearchTree.getEstimatedMemorySize() + " KB), "
+                + watchPagePathSearchTree.numberOfPatterns() + " watch page path filters"
+                + " (" + watchPagePathSearchTree.getEstimatedMemorySize() + " KB)");
     }
 
     private static void filterUsingCallbacks(StringTrieSearch pathSearchTree,
@@ -299,8 +366,22 @@ public final class LithoFilterPatch {
                 Logger.printDebug(() -> "Searching " + parameter);
             }
 
-            if (identifierSearchTree.matches(identifier, parameter)
-                    || pathSearchTree.matches(pathBuilder, parameter)) {
+            searchedCount.incrementAndGet();
+            maybeLogFilterStats();
+
+            final boolean globalMatched = identifierSearchTree.matches(identifier, parameter)
+                    || pathSearchTree.matches(pathBuilder, parameter);
+            // Watch page filters are not searched while the watch page is not active,
+            // such as while scrolling the home feed.
+            final boolean watchPageMatched = !globalMatched && isWatchPageActive
+                    && (watchPageIdentifierSearchTree.matches(identifier, parameter)
+                    || watchPagePathSearchTree.matches(pathBuilder, parameter));
+            if (globalMatched || watchPageMatched) {
+                if (watchPageMatched) {
+                    watchPageFilteredCount.incrementAndGet();
+                } else {
+                    filteredCount.incrementAndGet();
+                }
                 // The root component of the element, such as 'identifier|CellType|',
                 // means that the whole element is hidden.
                 final int identifierLength = identifier.length();

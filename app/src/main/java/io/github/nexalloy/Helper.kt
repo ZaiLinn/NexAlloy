@@ -16,7 +16,10 @@ import java.lang.Enum.valueOf as javaEnumValueOf
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Member
+import java.util.ArrayDeque
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 typealias IScopedHookCallback = ScopedHookParam.(MethodHookParam) -> Unit
 typealias IHookCallback = (MethodHookParam) -> Unit
@@ -114,45 +117,136 @@ inline fun scopedHook(
     return hook
 }
 
+class ScopedScopeState<TParam : Any> {
+    private data class SavedScopeFrame<TParam>(val outer: TParam?, val depth: Int?)
+
+    private val reentrantFrames = ThreadLocal<ArrayDeque<SavedScopeFrame<TParam>>>()
+    val outerParam: ThreadLocal<TParam> = ThreadLocal<TParam>()
+    val innerDepth: ThreadLocal<Int> = ThreadLocal.withInitial { 0 }
+
+    fun enter(param: TParam) {
+        val prevOuter = outerParam.get()
+        if (prevOuter != null) {
+            val stack = reentrantFrames.get() ?: ArrayDeque<SavedScopeFrame<TParam>>().also { reentrantFrames.set(it) }
+            stack.push(SavedScopeFrame(prevOuter, innerDepth.get()))
+        }
+        outerParam.set(param)
+        innerDepth.set(0)
+        ScopedHook.activeScopeCount.set((ScopedHook.activeScopeCount.get() ?: 0) + 1)
+    }
+
+    fun exit() {
+        val nextCount = ((ScopedHook.activeScopeCount.get() ?: 0) - 1).coerceAtLeast(0)
+        if (nextCount == 0) ScopedHook.activeScopeCount.remove() else ScopedHook.activeScopeCount.set(nextCount)
+        val stack = reentrantFrames.get()
+        if (stack != null && stack.isNotEmpty()) {
+            val restored = stack.pop()
+            outerParam.set(restored.outer)
+            if (restored.depth != null) innerDepth.set(restored.depth) else innerDepth.remove()
+            if (stack.isEmpty()) reentrantFrames.remove()
+        } else {
+            outerParam.remove()
+            innerDepth.remove()
+        }
+    }
+}
+
+class ScopedInnerEntry<TParam : Any>(
+    val state: ScopedScopeState<TParam>,
+    val before: (outer: TParam, depth: Int, inner: TParam) -> Unit,
+    val after: (outer: TParam, depth: Int, inner: TParam) -> Unit,
+)
+
+class ScopedInnerDispatcher<TParam : Any> {
+    private val entries = CopyOnWriteArrayList<ScopedInnerEntry<TParam>>()
+
+    fun register(entry: ScopedInnerEntry<TParam>) {
+        entries.add(entry)
+    }
+
+    fun dispatchBefore(param: TParam) {
+        if (ScopedHook.activeScopeCount.get() == 0) return
+        for (entry in entries) {
+            val outer = entry.state.outerParam.get() ?: continue
+            val depth = entry.state.innerDepth.get() ?: 0
+            entry.state.innerDepth.set(depth + 1)
+            try {
+                entry.before(outer, depth, param)
+            } catch (t: Throwable) {
+                // Keep the depth increment so dispatchAfter pairs with this call, and
+                // isolate the failure like Xposed does per hook: other entries still run.
+                XposedBridge.log(t)
+            }
+        }
+    }
+
+    fun dispatchAfter(param: TParam) {
+        if (ScopedHook.activeScopeCount.get() == 0) return
+        for (i in entries.size - 1 downTo 0) {
+            val entry = entries[i]
+            val outer = entry.state.outerParam.get() ?: continue
+            val depth = ((entry.state.innerDepth.get() ?: 0) - 1).coerceAtLeast(0)
+            entry.state.innerDepth.set(depth)
+            try {
+                entry.after(outer, depth, param)
+            } catch (t: Throwable) {
+                XposedBridge.log(t)
+            } finally {
+                if (depth == 0) entry.state.innerDepth.remove()
+            }
+        }
+    }
+}
+
 open class ScopedHook : XC_MethodHook() {
+    @PublishedApi
+    internal val scopeState = ScopedScopeState<MethodHookParam>()
+    val outerParam: ThreadLocal<MethodHookParam> get() = scopeState.outerParam
+    val innerDepth: ThreadLocal<Int> get() = scopeState.innerDepth
+
     inline fun hookInnerMethod(
         hookMethod: Member,
         crossinline before: IScopedHookCallback,
         crossinline after: IScopedHookCallback
     ) {
-        hookMethod.hookMethod {
-            before {
-                val outerParam = outerParam.get() ?: return@before
-                val depth = innerDepth.get() ?: 0
-                innerDepth.set(depth + 1)
-                before(ScopedHookParam(outerParam, depth), it)
-            }
-
-            after {
-                val outerParam = outerParam.get() ?: return@after
-                val depth = ((innerDepth.get() ?: 0) - 1).coerceAtLeast(0)
-                innerDepth.set(depth)
-                try {
-                    after(ScopedHookParam(outerParam, depth), it)
-                } finally {
-                    if (depth == 0) innerDepth.remove()
-                }
-            }
-
-        }
+        registerInnerEntry(
+            hookMethod,
+            ScopedInnerEntry(
+                state = scopeState,
+                before = { outer, depth, param -> before(ScopedHookParam(outer, depth), param) },
+                after = { outer, depth, param -> after(ScopedHookParam(outer, depth), param) },
+            )
+        )
     }
 
-    val outerParam: ThreadLocal<MethodHookParam> = ThreadLocal<MethodHookParam>()
-    val innerDepth: ThreadLocal<Int> = ThreadLocal.withInitial { 0 }
+    @PublishedApi
+    internal fun registerInnerEntry(hookMethod: Member, entry: ScopedInnerEntry<MethodHookParam>) {
+        dispatcherFor(hookMethod).register(entry)
+    }
 
     override fun beforeHookedMethod(param: MethodHookParam) {
-        outerParam.set(param)
-        innerDepth.set(0)
+        scopeState.enter(param)
     }
 
     override fun afterHookedMethod(param: MethodHookParam) {
-        outerParam.remove()
-        innerDepth.remove()
+        scopeState.exit()
+    }
+
+    companion object {
+        internal val activeScopeCount: ThreadLocal<Int> = ThreadLocal.withInitial { 0 }
+        private val dispatchers = ConcurrentHashMap<Member, ScopedInnerDispatcher<MethodHookParam>>()
+
+        internal var hookInstaller: (Member, ScopedInnerDispatcher<MethodHookParam>) -> Unit = { member, dispatcher ->
+            member.hookMethod {
+                before { dispatcher.dispatchBefore(it) }
+                after { dispatcher.dispatchAfter(it) }
+            }
+        }
+
+        internal fun dispatcherFor(member: Member): ScopedInnerDispatcher<MethodHookParam> =
+            dispatchers.computeIfAbsent(member) { target ->
+                ScopedInnerDispatcher<MethodHookParam>().also { hookInstaller(target, it) }
+            }
     }
 }
 
@@ -184,44 +278,16 @@ fun Context.addModuleAssets() {
 }
 
 fun injectHostClassLoaderToSelf(self: ClassLoader, host: ClassLoader) {
+    val parent = self.parent
+    if (parent is HostLibraryClassLoader && parent.host === host) return
     val findClassMethod =
         XposedHelpers.findMethodExact(ClassLoader::class.java, "findClass", String::class.java)
-    self.setObjectField("parent", object : ClassLoader(self.parent) {
-        /**
-         * In the context of Xposed modules, the class loading hierarchy can be complex.
-         * The module's classes are loaded by its own ClassLoader (`self`).
-         * The host application's classes are loaded by its ClassLoader (`host`).
-         *
-         * The goal here is to allow the module to access classes from the host application.
-         * We achieve this by creating a new ClassLoader that becomes the parent of `self`.
-         * This new parent ClassLoader will first attempt to load classes using `self.findClass()`.
-         * If that fails, it will then try to load the class from the `host` ClassLoader.
-         *
-         * This explicit ordering is crucial for compatibility with various Xposed frameworks:
-         * - **LSPosed:** LSPosed's `LspModuleClassLoader` already prioritizes its own `findClass`
-         *   before delegating to `parent.loadClass`. So, this customization might seem redundant for LSPosed.
-         *
-         * - **Other Xposed Frameworks:** Other frameworks might use a standard `PathClassLoader`
-         *   as the module's ClassLoader. It delegates to its parent before trying its own classes,
-         *   so explicitly checking module classes here keeps the same module-first ordering.
-         *
-         * By inserting this intermediary ClassLoader and overriding `findClass` to prioritize
-         * `self.findClass()`, we ensure that the module's classes are always checked first,
-         * preventing potential infinite recursion and ensuring that stubbed classes are loaded
-         * from the host only as a fallback.
-         */
-        override fun findClass(name: String): Class<*> {
-            try {
-                return findClassMethod(self, name) as Class<*>
-            } catch (_: InvocationTargetException) {
-            }
-
-            try {
-                return host.loadClass(name)
-            } catch (_: ClassNotFoundException) {
-            }
-
-            throw ClassNotFoundException(name)
+    self.setObjectField("parent", HostLibraryClassLoader(parent, host) { name ->
+        // Preserve module-first lookup even on parent-first module loaders.
+        try {
+            findClassMethod(self, name) as Class<*>
+        } catch (error: InvocationTargetException) {
+            throw error.targetException
         }
     })
 }

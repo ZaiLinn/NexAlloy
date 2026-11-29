@@ -1,0 +1,114 @@
+package io.github.nexalloy.morphe.twitter.timeline
+
+import io.github.nexalloy.morphe.Fingerprint
+import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.getTypeNameCompat
+import io.github.nexalloy.morphe.returns
+import io.github.nexalloy.morphe.string
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.matchers.MethodMatcher
+
+/**
+ * Fingerprints for the X (Twitter) timeline item pipeline. Every anchor is a decompiled
+ * `toString` literal or a server-driven feature-switch key, which R8 keeps verbatim;
+ * none of them depends on an obfuscated class, field or method name.
+ */
+
+/**
+ * The timeline scope enum (12.46.1: com.x.models.timelines.u), whose static initializer
+ * references the constant names of the home and conversation scopes.
+ */
+internal object XScopeEnumInitFingerprint : Fingerprint(
+    name = "<clinit>",
+    filters = listOf(
+        string("RANKED_FOLLOWING"),
+        string("HOME_SUBSCRIBED"),
+    ),
+)
+
+/** The raw timeline post item (12.46.1: com.x.models.timelines.items.k1). */
+internal object XRawPostToStringFingerprint : Fingerprint(
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    filters = listOf(string("UrtTimelinePost(postResult=")),
+)
+
+/** The promoted post metadata (12.46.1: com.x.models.ef). */
+internal object XPromotedMetadataToStringFingerprint : Fingerprint(
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    filters = listOf(string("TimelinePromotedMetadata(impressionId=")),
+)
+
+/** The timeline module (12.46.1: com.x.models.timelines.items.a1). */
+internal object XTimelineModuleToStringFingerprint : Fingerprint(
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    filters = listOf(string("UrtTimelineModule(innerContent=")),
+)
+
+/** The timeline module item wrapper (12.46.1: com.x.models.timelines.items.e1). */
+internal object XModuleItemToStringFingerprint : Fingerprint(
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    filters = listOf(string("UrtTimelineModuleItem(item=")),
+)
+
+/**
+ * The home timeline batch boundary (12.46.1: com.x.urt.w0.Z), which post-processes every
+ * completed home data batch before it reaches the timeline state. The method body reads
+ * the sports post context spacing feature switches, which are the only methods in the
+ * host that reference all of these keys together.
+ */
+internal object XHomeBatchFingerprint : Fingerprint(
+    returnType = "Ljava/util/List;",
+    parameters = { listOf("Ljava/util/List;") },
+    filters = listOf(
+        string("x_sports_post_context_enabled"),
+        string("x_sports_post_context_min_spacing"),
+    ),
+)
+
+/**
+ * The constructor of the paged timeline state (12.46.1: com.x.urt.x3), which holds the
+ * scope, the immutable entry list and two paging flags. The first parameter is the scope
+ * enum, the second an immutable persistent list and the last two booleans.
+ */
+internal object XCommentStateConstructorFingerprint : Fingerprint(
+    name = "<init>",
+    returnType = "V",
+    parameters = {
+        listOf(
+            xScopeEnumDescriptor(),
+            "Lkotlinx/collections/immutable/",
+            "L",
+            "Z",
+            "Z",
+        )
+    },
+)
+
+/**
+ * The conversation data boundary (12.46.1: com.x.postdetail.r.W), the only host method
+ * that transforms the paged timeline state into the next state of the same type.
+ */
+internal val xCommentBoundaryMethod = findMethodDirect {
+    val stateDescriptor = XCommentStateConstructorFingerprint.run().declaredClass!!.descriptor
+    // DexKit matches type names, not descriptors.
+    val stateName = getTypeNameCompat(stateDescriptor)
+        ?: stateDescriptor.removePrefix("L").removeSuffix(";").replace('/', '.')
+    val methodMatcher = MethodMatcher().paramCount(1).addParamType(stateName)
+    methodMatcher.returnType = stateName
+    val matches = findMethod { matcher(methodMatcher) }.distinctBy { it.descriptor }
+    matches.singleOrNull() ?: throw IllegalStateException(
+        "Expected 1 X conversation boundary, found ${matches.size}: ${matches.joinToString { it.descriptor }}"
+    )
+}
+
+/**
+ * Resolves the descriptor of the timeline scope enum through [XScopeEnumInitFingerprint].
+ * The fingerprint is evaluated lazily inside whatever DexKit query needs the descriptor.
+ */
+context(bridge: DexKitBridge)
+internal fun xScopeEnumDescriptor(): String =
+    XScopeEnumInitFingerprint.run().declaredClass!!.descriptor

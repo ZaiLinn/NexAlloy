@@ -4,8 +4,6 @@ import android.view.View
 import app.morphe.extension.shared.Logger
 import app.morphe.extension.shared.ResourceUtils
 import app.morphe.extension.youtube.patches.components.AdsFilter
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedHelpers
 import io.github.nexalloy.morphe.shared.ad.HideFullscreenAds
 import io.github.nexalloy.morphe.shared.misc.litho.filter.addLithoFilter
 import io.github.nexalloy.morphe.shared.misc.proto.hookElement
@@ -24,6 +22,7 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_25_or_greater
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.shared.BuildClientContextBodyConstructorFingerprint
+import io.github.nexalloy.morphe.youtube.shared.hookYouTubeViewById
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
 
@@ -113,20 +112,10 @@ val HideAds = patch(
 
     // Hide ad views
     val adAttributionId = ResourceUtils.getIdIdentifier("ad_attribution")
-
-    XposedHelpers.findAndHookMethod(
-        View::class.java.name,
-        lpparam.classLoader,
-        "findViewById",
-        Int::class.java.name,
-        object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
-                if (param.args[0] == adAttributionId) {
-                    Logger.printDebug { "Hide Ad Attribution View" }
-                    AdsFilter.hideAdAttributionView(param.result as View)
-                }
-            }
-        })
+    hookYouTubeViewById(adAttributionId) { view ->
+        Logger.printDebug { "Hide Ad Attribution View" }
+        AdsFilter.hideAdAttributionView(view)
+    }
 
     // TODO Hide paid promotion label in miniplayer
 

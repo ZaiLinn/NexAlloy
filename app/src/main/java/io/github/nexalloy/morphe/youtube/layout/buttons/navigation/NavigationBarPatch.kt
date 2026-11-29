@@ -13,6 +13,7 @@ import app.morphe.extension.shared.innertube.GuideResponseOuterClass.PivotBarIte
 import app.morphe.extension.shared.settings.preference.SeekBarPreference
 import app.morphe.extension.youtube.patches.ClassicSubscriptionsLayoutPatch
 import app.morphe.extension.youtube.patches.NavigationBarPatch
+import app.morphe.extension.youtube.settings.Settings
 import app.morphe.extension.youtube.settings.preference.NavigationButtonsOrderPreference
 import app.morphe.extension.youtube.settings.preference.YouTubeGlassNavigationBarPreference
 import com.google.protobuf.ExtensionRegistryLite
@@ -195,12 +196,14 @@ val NavigationBar = patch(
     )
     setExtensionIsPatchIncluded(NavigationBarPatch::class.java)
 
-    // Hide navigation button labels.
-    CreatePivotBarFingerprint.hookMethod(scopedHook(DexMethod("Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V").toMethod()) {
-        before { param ->
-            NavigationBarPatch.hideNavigationButtonLabels(param.thisObject as TextView)
-        }
-    })
+    // Hide navigation button labels (setting has rebootApp = true; avoid global TextView.setText hook when off).
+    if (Settings.HIDE_NAVIGATION_BUTTON_LABELS.get()) {
+        CreatePivotBarFingerprint.hookMethod(scopedHook(DexMethod("Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V").toMethod()) {
+            before { param ->
+                NavigationBarPatch.hideNavigationButtonLabels(param.thisObject as TextView)
+            }
+        })
+    }
 
     // Hook navigation button created, in order to hide them.
     hookNavigationButtonCreated(NavigationBarPatch::navigationTabCreated)
@@ -218,7 +221,14 @@ val NavigationBar = patch(
     insertLiteralOverride(45633329L, NavigationBarPatch::useTranslucentNavigationBarStyle)
 
     // Transparent and opaque styles omit the blur, which can crash Android 12 and 13.
-    if (Build.VERSION.SDK_INT >= 29) {
+    // On Android 14+ (UPSIDE_DOWN_CAKE), useNavigationBarBlur is an identity no-op unless
+    // NAVIGATION_BAR_STYLE (rebootApp = true) is TRANSPARENT or OPAQUE; skip hooking
+    // Canvas/RecordingCanvas.isHardwareAccelerated globally when unnecessary.
+    val navBarStyle = Settings.NAVIGATION_BAR_STYLE.get()
+    val needsBlurOverride = Build.VERSION.SDK_INT in 29 until Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+        navBarStyle == NavigationBarPatch.NavigationBarStyle.TRANSPARENT ||
+        navBarStyle == NavigationBarPatch.NavigationBarStyle.OPAQUE
+    if (needsBlurOverride) {
         val canvases = listOf(
             Canvas::class.java,
             Class.forName("android.graphics.RecordingCanvas")

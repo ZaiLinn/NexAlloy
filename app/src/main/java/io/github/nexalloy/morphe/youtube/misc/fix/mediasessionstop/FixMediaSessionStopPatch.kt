@@ -31,6 +31,7 @@ import java.lang.reflect.Field
  * in one of the player fields, which is the same relationship the bytecode reads express.
  */
 internal val fixMediaSessionStopPatch = patch(
+    name = "<FixMediaSessionStop>",
     description = "Prevents a player that did not start the shared media session or the background playback from stopping it."
 ) {
     dependsOn(VersionCheck)

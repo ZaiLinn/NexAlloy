@@ -11,6 +11,7 @@ import io.github.nexalloy.patch
  * of the main activity. The same is done here with a hook that runs before the method.
  */
 internal val fixPipChatBarPatch = patch(
+    name = "<FixPipChatBar>",
     description = "Hides the bar that appears over the PiP video after using live chat text entry."
 ) {
     PipModeChangedFingerprint.hookMethod {

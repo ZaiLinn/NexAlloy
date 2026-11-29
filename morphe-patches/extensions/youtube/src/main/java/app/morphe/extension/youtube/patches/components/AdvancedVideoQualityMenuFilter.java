@@ -12,6 +12,15 @@ import app.morphe.extension.youtube.settings.Settings;
  */
 @SuppressWarnings("unused")
 public final class AdvancedVideoQualityMenuFilter extends Filter {
+
+    /**
+     * Only the components of the quality menu of the player are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
     // Must be volatile or synchronized, as litho filtering runs off main thread
     // and this field is then access from the main thread.
     public static volatile boolean isVideoQualityMenuVisible;

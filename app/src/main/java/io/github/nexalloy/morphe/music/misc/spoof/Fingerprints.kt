@@ -88,6 +88,13 @@ internal object OnesieResponseCompatibilityFingerprint : Fingerprint(
     )
 )
 
+// Absence is a valid result on Music. Persist it as an empty list so a warm
+// startup does not reopen DexKit just to repeat this optional probe.
+@get:SkipTest
+internal val onesieResponseCompatibilityMethods = findMethodListDirect {
+    OnesieResponseCompatibilityFingerprint.matchAllOrNull().orEmpty().map { it.method }
+}
+
 private object CreateStreamingDataParentFingerprint : Fingerprint(
     strings = listOf("Invalid playback type; streaming data is not playable")
 )

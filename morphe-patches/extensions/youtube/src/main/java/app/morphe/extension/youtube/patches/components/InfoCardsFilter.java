@@ -8,6 +8,15 @@ import app.morphe.extension.youtube.settings.Settings;
 @SuppressWarnings("unused")
 public final class InfoCardsFilter extends Filter {
 
+    /**
+     * Only the components of info_card_teaser_overlay are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
+
     public InfoCardsFilter() {
         addIdentifierCallbacks(
                 new StringFilterGroup(

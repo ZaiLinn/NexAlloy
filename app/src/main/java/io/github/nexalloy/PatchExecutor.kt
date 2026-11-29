@@ -6,9 +6,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Context.MODE_PRIVATE
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.webkit.WebView
+import android.widget.Toast
 import app.morphe.extension.shared.Logger
 import app.morphe.extension.shared.ResourceUtils
 import app.morphe.extension.shared.Utils
@@ -21,6 +25,11 @@ import io.github.libxposed.api.XposedModuleInterface
 import io.github.nexalloy.BuildConfig.DEBUG
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.FingerprintQueryCache
+import io.github.nexalloy.morphe.cacheKey
+import io.github.nexalloy.morphe.fingerprintCacheIdentity
+import io.github.nexalloy.morphe.canReuseFingerprintCache
+import io.github.nexalloy.morphe.FingerprintPrefetchPlan
+import io.github.nexalloy.morphe.PrefetchBudget
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.DexKitCacheBridge
 import org.luckypray.dexkit.annotations.DexKitExperimentalApi
@@ -33,6 +42,7 @@ import org.luckypray.dexkit.wrap.DexMethod
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
 import java.lang.reflect.Method
+import java.io.File
 import kotlin.reflect.KProperty0
 import kotlin.system.measureTimeMillis
 
@@ -42,6 +52,9 @@ typealias FindMethodFunc = DexKitBridge.() -> MethodData
 typealias FindMethodListFunc = DexKitBridge.() -> List<MethodData>
 typealias FindFieldFunc = DexKitBridge.() -> FieldData
 typealias FindFieldListFunc = DexKitBridge.() -> List<FieldData>
+
+/** Upper bound for waiting on the background cold-start index from the host's main thread. */
+private const val PREWARM_JOIN_TIMEOUT_MS = 15_000L
 
 fun patch(
     name: String = "",
@@ -56,7 +69,64 @@ class Patch(
     val description: String,
     val use: Boolean,
     val run: PatchExecutor.() -> Unit
-)
+) {
+    /** Internal infrastructure patches (unnamed or `<...>` wrapped) cannot be toggled in UI. */
+    val isToggleable: Boolean
+        get() = name.isNotEmpty() && !name.startsWith("<")
+}
+
+internal class PatchPlanRecorder(
+    private val persist: (patchName: String, observed: Set<String>) -> Unit = { _, _ -> }
+) {
+    val appliedPatches = mutableSetOf<Patch>()
+    val failedPatches = mutableListOf<Patch>()
+    private val observedPlans = java.util.IdentityHashMap<Patch, Set<String>>()
+    private var activePlan: MutableSet<String>? = null
+
+    fun recordDemand(fingerprintName: String) {
+        activePlan?.add(fingerprintName)
+    }
+
+    fun runTopLevel(
+        patch: Patch,
+        onError: (Throwable) -> Unit = {},
+        execute: (Patch) -> Unit,
+    ) {
+        if (appliedPatches.contains(patch)) return
+        runInternal(patch, execute).onFailure { err ->
+            onError(err)
+            failedPatches.add(patch)
+        }
+    }
+
+    fun runDependency(patch: Patch, execute: (Patch) -> Unit) {
+        val depPlan = runInternal(patch, execute).getOrElse { err ->
+            throw DependedHookFailedException(patch.name, err)
+        }
+        activePlan?.addAll(depPlan)
+    }
+
+    private fun runInternal(patch: Patch, execute: (Patch) -> Unit): Result<Set<String>> {
+        if (appliedPatches.contains(patch)) {
+            return Result.success(observedPlans[patch].orEmpty())
+        }
+        val previous = activePlan
+        val current = linkedSetOf<String>()
+        activePlan = current
+        return try {
+            runCatching { execute(patch) }.map {
+                appliedPatches.add(patch)
+                observedPlans[patch] = current
+                if (patch.name.isNotEmpty()) {
+                    persist(patch.name, current)
+                }
+                current
+            }
+        } finally {
+            activePlan = previous
+        }
+    }
+}
 
 abstract class IHook(val xposed: XposedInterface) : XposedInterface by xposed {
     abstract val classLoader: ClassLoader
@@ -102,14 +172,27 @@ abstract class IHook(val xposed: XposedInterface) : XposedInterface by xposed {
 }
 
 @Suppress("UNCHECKED_CAST")
-class SharedPrefCache(app: Application) : DexKitCacheBridge.Cache {
-    val pref = app.getSharedPreferences("xpmorphe", MODE_PRIVATE)!!
-    private val map = mutableMapOf<String, String>().apply {
-        putAll(pref.all as Map<String, String>)
+class SharedPrefCache internal constructor(val pref: SharedPreferences) : DexKitCacheBridge.Cache {
+    constructor(app: Application) : this(app.getSharedPreferences("xpmorphe", MODE_PRIVATE)!!)
+    // Pool threads resolve fingerprints in parallel with the main-thread patch pass,
+    // so the cache must be safe for concurrent reads and writes.
+    private val map = java.util.concurrent.ConcurrentHashMap<String, String>().apply {
+        for ((k, v) in pref.all) {
+            if (k != null && v is String) {
+                put(k, v)
+            }
+        }
     }
+    private val mutationLock = Any()
+    private val saveLock = Any()
+    private var mutationVersion = 0L
+    private var savedVersion = 0L
 
     override fun clearAll() {
-        map.clear()
+        synchronized(mutationLock) {
+            map.clear()
+            mutationVersion++
+        }
     }
 
     override fun getString(key: String, default: String?): String? = map.getOrDefault(key, default)
@@ -119,27 +202,44 @@ class SharedPrefCache(app: Application) : DexKitCacheBridge.Cache {
     override fun getStringList(
         key: String, default: List<String>?
     ): List<String>? =
-        map.getOrDefault(key, null)?.takeIf(String::isNotBlank)?.split('|') ?: default
+        map[key]?.let { if (it.isEmpty()) emptyList() else it.split('|') } ?: default
 
     override fun putString(key: String, value: String) {
-        map.put(key, value)
+        synchronized(mutationLock) {
+            if (map[key] == value) return
+            map[key] = value
+            mutationVersion++
+        }
     }
 
     override fun putStringList(key: String, value: List<String>) {
-        map.put(key, value.joinToString("|"))
+        putString(key, value.joinToString("|"))
     }
 
     override fun remove(key: String) {
-        map.remove(key)
+        synchronized(mutationLock) {
+            map.remove(key)
+            mutationVersion++
+        }
     }
 
     fun saveCache() {
-        val edit = pref.edit()
-        edit.clear()
-        map.forEach { (k, v) ->
-            edit.putString(k, v)
+        // Warm starts resolve every fingerprint from the cache and write nothing;
+        // skip the full synchronous rewrite instead of re-committing an unchanged map.
+        synchronized(saveLock) {
+            val (snapshot, version) = synchronized(mutationLock) {
+                if (mutationVersion == savedVersion) return
+                map.toMap() to mutationVersion
+            }
+            val edit = pref.edit()
+            edit.clear()
+            snapshot.forEach { (k, v) ->
+                edit.putString(k, v)
+            }
+            if (edit.commit()) {
+                synchronized(mutationLock) { savedVersion = version }
+            }
         }
-        edit.commit()
     }
 }
 
@@ -161,81 +261,293 @@ class PatchExecutor(
     private val patchPreferences = xposed.getRemotePreferences(lpparam.packageName)
 
     private lateinit var patches: Array<Patch>
-    private val appliedPatches = mutableSetOf<Patch>()
-    private val failedPatches = mutableListOf<Patch>()
+    private val planRecorder = PatchPlanRecorder { name, plan ->
+        if (!DEBUG) {
+            val key = FingerprintPrefetchPlan.PREFIX + name
+            val previous = cache.getStringList(key, emptyList()).orEmpty()
+            cache.putStringList(key, FingerprintPrefetchPlan.merge(previous, plan))
+        }
+    }
+    private val startupMetrics = StartupMetrics()
+    private val prepareLock = Any()
+    private var prepared = false
+    @Volatile
+    private var coldPrewarmFuture: java.util.concurrent.CompletableFuture<Unit>? = null
+    private var patchThread: Thread? = null
+    private var queryStats: FingerprintQueryCache.Stats? = null
+    internal var coldStart = true
+        private set
 
     // cache
     private val moduleRel = BuildConfig.COMMIT_HASH
     internal val cache = SharedPrefCache(appContext)
-    private var dexkit = run {
+
+    /**
+     * The bridge is created lazily. On a warm start every fingerprint is served by
+     * [cache] via the fast-cached accessors below, so libdexkit.so is never loaded
+     * and the host dex is never parsed. The first cache miss pays that cost instead.
+     * Synchronized: the prefetch pool and the main thread can race on first use.
+     */
+    private var dexkitBridge: DexKitCacheBridge.RecyclableBridge? = null
+
+    @Synchronized
+    private fun dexkit(): DexKitCacheBridge.RecyclableBridge {
+        dexkitBridge?.let { return it }
         System.loadLibrary("dexkit")
         DexKitCacheBridge.init(cache)
-        DexKitCacheBridge.create("", lpparam.applicationInfo.sourceDir)
+        return DexKitCacheBridge.create("", lpparam.applicationInfo.sourceDir)
+            .also { dexkitBridge = it }
+    }
+
+    // QueryCache currently serializes each bridge. One speculative worker limits
+    // contention while the patch thread executes required work in order.
+    private var prefetchPool: java.util.concurrent.ExecutorService? = null
+
+    private fun startFingerprintPrefetch() {
+        if (DEBUG) return
+        val enabledNames = patches.map { it.name }.filter { it.isNotEmpty() }.distinct()
+        val plans = enabledNames.associateWith {
+            cache.getStringList(FingerprintPrefetchPlan.PREFIX + it, emptyList()).orEmpty()
+        }
+        val names = FingerprintPrefetchPlan.select(lpparam.packageName, enabledNames, plans)
+        startupMetrics.planned = names.size
+        if (names.isEmpty()) return
+        val budget = PrefetchBudget()
+        // Initialize only learned dependencies, on the ColdIndex thread. Workers cannot
+        // hold initialization locks needed by patches. Stale names are optional misses.
+        // Class initialization can be arbitrarily expensive, so the budget is checked
+        // before every load, not only before the loop.
+        val loaded = names.mapNotNull { name ->
+            if (!budget.hasTime()) return@mapNotNull null
+            runCatching {
+                val type = Class.forName(name, true, javaClass.classLoader)
+                type.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null) as Fingerprint
+            }.getOrNull()
+        }
+        if (loaded.isEmpty() || !budget.hasTime()) return
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "NexAlloy-Prefetch").apply { isDaemon = true }
+        }
+        prefetchPool = pool
+        loaded.forEach { fingerprint ->
+            pool.execute {
+                if (!budget.hasTime() || Thread.currentThread().isInterrupted) return@execute
+                startupMetrics.started.incrementAndGet()
+                runCatching {
+                    getDexMethod(fingerprint.cacheKey) {
+                        fingerprint.run()
+                    }
+                    startupMetrics.completed.add(fingerprint.cacheKey)
+                }
+            }
+        }
+    }
+
+    private fun stopFingerprintPrefetch() {
+        prefetchPool?.let { pool ->
+            pool.shutdownNow()
+            // Native queries cannot be interrupted. Wait for in-flight writers before
+            // persisting the final snapshot or releasing their native bridge.
+            var interrupted = false
+            while (!pool.isTerminated) {
+                try {
+                    pool.awaitTermination(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt()
+        }
+        prefetchPool = null
+    }
+
+    private fun selectEnabledPatches(candidates: Array<Patch>): Array<Patch> =
+        candidates.filter {
+            if (it.isToggleable) patchPreferences?.getBoolean(it.name, it.use) ?: it.use else it.use
+        }.toTypedArray()
+
+    /**
+     * Validates cache state early (e.g. right after [Application.attachBaseContext]).
+     * Warm starts finish in sub-millisecond time without spawning threads; cold starts
+     * immediately dispatch the Toast on an unblocked [HandlerThread] Looper and kick off
+     * native DexKit indexing + prefetching in parallel with host ContentProvider startup.
+     */
+    internal fun prewarmIfColdAsync(candidates: Array<Patch>) {
+        synchronized(prepareLock) {
+            if (prepared) return
+            this.patches = selectEnabledPatches(candidates)
+            startupMetrics.cacheLoadMs = measureTimeMillis { loadCacheIfValid() }
+            prepared = true
+            if (!coldStart) return
+            showImmediateColdStartToast()
+            val future = java.util.concurrent.CompletableFuture<Unit>()
+            coldPrewarmFuture = future
+            Thread({
+                try {
+                    runColdIndexAndPrefetch()
+                    future.complete(Unit)
+                } catch (t: Throwable) {
+                    XposedBridge.log(t)
+                    future.complete(Unit)
+                }
+            }, "NexAlloy-ColdIndex").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun runColdIndexAndPrefetch() {
+        // Every enabled patch will re-query, so build all native indexes up front
+        // in one multithreaded pass instead of lazily during ~hundreds of
+        // sequential queries. Fail-closed: without the preload queries still work.
+        startupMetrics.indexMs = measureTimeMillis {
+            runCatching {
+                dexkit().withBridge {
+                    it.initFullCache()
+                }
+            }.onFailure { XposedBridge.log(it) }
+        }
+        XposedBridge.log("NexAlloy dex preload: ${startupMetrics.indexMs}ms")
+        startupMetrics.prefetchInitMs = measureTimeMillis { startFingerprintPrefetch() }
+    }
+
+    private fun showImmediateColdStartToast() {
+        // Dispatch Toast from a dedicated HandlerThread Looper so NotificationManagerService
+        // displays it immediately instead of queuing behind the blocked main thread Looper.
+        runCatching {
+            val toastThread = HandlerThread("NexAlloy-Toast").apply {
+                isDaemon = true
+                start()
+            }
+            val handler = Handler(toastThread.looper)
+            val dispatched = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                try {
+                    Toast.makeText(
+                        appContext.applicationContext ?: appContext,
+                        "NexAlloy is initializing, please wait...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (t: Throwable) {
+                    Logger.printException({ "Cold-start toast failed" }, t)
+                } finally {
+                    dispatched.countDown()
+                }
+            }
+            handler.postDelayed({ runCatching { toastThread.quitSafely() } }, 4_500L)
+            dispatched.await(50L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
     }
 
     fun applyPatches(patches: Array<Patch>) {
-        this.patches = patches
+        patchThread = Thread.currentThread()
         val t = measureTimeMillis {
-            loadCacheIfValid()
+            val prewarm = synchronized(prepareLock) {
+                if (!prepared) {
+                    this.patches = selectEnabledPatches(patches)
+                    startupMetrics.cacheLoadMs = measureTimeMillis { loadCacheIfValid() }
+                    prepared = true
+                    if (coldStart) {
+                        showImmediateColdStartToast()
+                    }
+                }
+                coldPrewarmFuture
+            }
+            if (coldStart) {
+                if (prewarm != null) {
+                    // Bound the wait: a wedged native index must not block the host's
+                    // onCreate indefinitely. On timeout the ColdIndex thread is abandoned
+                    // (it is a daemon) and queries fall back to lazy on-demand execution.
+                    try {
+                        prewarm.get(PREWARM_JOIN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    } catch (_: java.util.concurrent.TimeoutException) {
+                        XposedBridge.log(
+                            "NexAlloy cold index prewarm exceeded ${PREWARM_JOIN_TIMEOUT_MS}ms; continuing without it"
+                        )
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    } catch (e: java.util.concurrent.ExecutionException) {
+                        XposedBridge.log(e)
+                    }
+                } else {
+                    runColdIndexAndPrefetch()
+                }
+            }
             try {
                 XposedBridge.log("NexAlloy version: ${BuildConfig.BUILD_TYPE} ${BuildConfig.VERSION_NAME} ${BuildConfig.COMMIT_HASH}")
                 XposedBridge.log("${lpparam.applicationInfo.packageName} version: ${getAppVersion()}")
 
-                executePatches()
-                finalizePatching()
-                logDebugInfo()
+                startupMetrics.patchesMs = measureTimeMillis { executePatches() }
             } finally {
+                startupMetrics.drainMs = measureTimeMillis { stopFingerprintPrefetch() }
                 try {
-                    dexkit.close()
+                    dexkitBridge?.withBridge { queryStats = FingerprintQueryCache.shared.stats(it) }
+                    startupMetrics.saveMs = measureTimeMillis { cache.saveCache() }
                 } finally {
-                    FingerprintQueryCache.shared.clearClosedBridges()
+                    try {
+                        dexkitBridge?.close()
+                    } finally {
+                        FingerprintQueryCache.shared.clearClosedBridges()
+                    }
                 }
             }
+            finalizePatching()
+            logDebugInfo()
         }
-        Logger.printDebug { "${lpparam.packageName} handleLoadPackage: ${t}ms" }
+        XposedBridge.log("NexAlloy startup: " + startupMetrics.json(lpparam.packageName, coldStart, t, dexkitBridge != null, queryStats))
+        XposedBridge.log(
+            "NexAlloy ${lpparam.packageName} ${if (coldStart) "cold" else "warm"} init: ${t}ms"
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun loadCacheIfValid() {
-        // Release builds cache by host update time and module version. Debug builds
-        // resolve fingerprints again on every process start, including reinstalls.
+        // APK installation/content metadata invalidates same-version local rebuilds.
+        // Debug never reuses query results or prefetch plans across process starts.
         val packageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-
-        val id = "${packageInfo.lastUpdateTime}-$moduleRel-${BuildConfig.VERSION_CODE}"
+        val moduleApk = File(modulePath)
+        val id = fingerprintCacheIdentity(packageInfo.lastUpdateTime, modulePath,
+            moduleApk.length(), moduleApk.lastModified(), moduleRel, BuildConfig.VERSION_CODE)
         val cachedId = cache.getString("id", null)
-        val isCached = !DEBUG && cachedId.equals(id)
+        coldStart = !canReuseFingerprintCache(DEBUG, cachedId, id)
 
         Logger.printInfo { "cache ID : $id" }
         Logger.printInfo { "cached ID: ${cachedId ?: ""}" }
-        Logger.printInfo { "Using cached keys: $isCached" }
+        Logger.printInfo { "Using cached keys: ${!coldStart}" }
 
-        if (!isCached) {
+        if (coldStart) {
+            // Only names of previous dependencies survive invalidation, never results.
+            val plans = if (DEBUG) emptyMap() else cache.getAllKeys().filter {
+                it.startsWith(FingerprintPrefetchPlan.PREFIX)
+            }.associateWith { cache.getStringList(it, emptyList()).orEmpty() }
             cache.clearAll()
             cache.putString("id", id)
-            Utils.showToastLong("NexAlloy is initializing, please wait...")
+            plans.forEach { (key, names) -> cache.putStringList(key, names) }
         }
     }
 
     private fun executePatches() {
+        val timings = mutableListOf<Pair<String, Long>>()
         patches.forEach { hook ->
-            if (appliedPatches.contains(hook)) return@forEach
+            if (planRecorder.appliedPatches.contains(hook)) return@forEach
             /**
              * @see io.github.nexalloy.activity.AppPatchSettingsActivity.AppPatchSettingsFragment.onCreate
              * */
-            val isEnabled = patchPreferences?.getBoolean(hook.name, hook.use) ?: hook.use
-            if (!isEnabled) return@forEach // Pref Key
             Logger.printDebug { "Applying patch: ${hook.name}" }
-            runCatching { hook.run(this) }.onFailure { err ->
-                XposedBridge.log(err)
-                failedPatches.add(hook)
-            }.onSuccess {
-                appliedPatches.add(hook)
+            val elapsed = measureTimeMillis {
+                planRecorder.runTopLevel(hook, onError = { XposedBridge.log(it) }) {
+                    it.run(this)
+                }
             }
+            timings.add(hook.name to elapsed)
         }
+        XposedBridge.log("NexAlloy slow patches: " + timings.sortedByDescending { it.second }
+            .take(5).joinToString { "${it.first}=${it.second}ms" })
     }
 
     private fun finalizePatching() {
-        cache.saveCache()
+        val failedPatches = planRecorder.failedPatches
         val success = failedPatches.isEmpty()
         if (!success) {
             XposedBridge.log("${lpparam.applicationInfo.packageName} version: ${getAppVersion()}")
@@ -244,7 +556,7 @@ class PatchExecutor(
     }
 
     private fun logDebugInfo() {
-        val success = failedPatches.isEmpty()
+        val success = planRecorder.failedPatches.isEmpty()
         if (DEBUG) {
             if (success) {
                 Utils.showToastLong("apply patches success")
@@ -265,17 +577,12 @@ class PatchExecutor(
 
     fun dependsOn(vararg patches: Patch) {
         patches.forEach { hook ->
-            if (appliedPatches.contains(hook)) return@forEach
-            runCatching { (hook.run(this)) }.onFailure { err ->
-                throw DependedHookFailedException(hook.name, err)
-            }.onSuccess {
-                appliedPatches.add(hook)
-            }
+            planRecorder.runDependency(hook) { it.run(this) }
         }
     }
 
     val KProperty0<FindMethodFunc>.dexMethod
-        get() = getDexMethod(this.name, this.get())
+        get() = getDexMethod(cacheKey, this.get())
 
     val KProperty0<FindMethodFunc>.method
         get() = dexMethod.toMethod()
@@ -298,16 +605,17 @@ class PatchExecutor(
     }
 
     val KProperty0<FindMethodListFunc>.dexMethodList
-        get() = getDexMethods(this.name, this.get())
+        get() = getDexMethods(cacheKey, this.get())
 
     val KProperty0<FindFieldFunc>.dexField
-        get() = getDexField(this.name, this.get())
+        get() = getDexField(cacheKey, this.get())
 
     val KProperty0<FindFieldFunc>.field
         get() = dexField.toField()
 
     val KProperty0<FindFieldListFunc>.fieldList
-        get() = dexkit.getFieldsDirect(this.name, wrapFindList(this.name, this.get()) { it.descriptor })
+        get() = (fastCachedList(cacheKey, 'f', 'l') { raw -> raw.map { DexField(it) } }
+            ?: dexkit().getFieldsDirect(cacheKey, wrapFindList(cacheKey, this.get()) { it.descriptor }))
             .map { it.toField() }
 
     val KProperty0<FindFieldFunc>.declaredClass
@@ -317,15 +625,12 @@ class PatchExecutor(
         get() = classLoader.loadClass(dexField.className)
 
     val KProperty0<FindClassFunc>.dexClass
-        get() = getDexClass(this.name, this.get())
+        get() = getDexClass(cacheKey, this.get())
 
     val KProperty0<FindClassFunc>.clazz
         get() = dexClass.toClass()
 
     // Fingerprint object extensions
-
-    private val Fingerprint.cacheKey
-        get() = this::class.simpleName ?: error("Anonymous Fingerprint has no cache key")
 
     fun Fingerprint.hookMethod(block: HookDsl<IHookCallback>.() -> Unit) {
         getDexMethod(cacheKey) { this@hookMethod.run() }.hookMethod(block)
@@ -381,23 +686,85 @@ class PatchExecutor(
 
     private inline fun getDexClass(
         key: String, crossinline findFunc: DexKitBridge.() -> ClassData
-    ): DexClass = dexkit.getClassDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
+    ): DexClass = fastCached(key, 'c', 's') { DexClass(it) }
+        ?: dexkit().getClassDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
 
     private inline fun getDexMethod(
         key: String, crossinline findFunc: DexKitBridge.() -> MethodData
-    ): DexMethod = dexkit.getMethodDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
+    ): DexMethod = fastCached(key, 'm', 's') { DexMethod(it) }
+        ?: dexkit().getMethodDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
 
     private inline fun getDexField(
         key: String, crossinline findFunc: DexKitBridge.() -> FieldData
-    ): DexField = dexkit.getFieldDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
+    ): DexField = fastCached(key, 'f', 's') { DexField(it) }
+        ?: dexkit().getFieldDirectOrNull(key, wrapFind(key, findFunc) { it.descriptor })!!
 
     private inline fun getDexMethods(
         key: String, crossinline findFunc: DexKitBridge.() -> List<MethodData>
-    ): List<DexMethod> = dexkit.getMethodsDirectOrEmpty(
-        key, wrapFindList(key, findFunc) { it.descriptor })
+    ): List<DexMethod> = fastCachedList(key, 'm', 'l') { raw -> raw.map { DexMethod(it) } }
+        ?: dexkit().getMethodsDirectOrEmpty(
+            key, wrapFindList(key, findFunc) { it.descriptor })
+
+    // Mirrors DexKitCacheBridge's SharedPreferences key layout (CacheBridgeKeys) so
+    // cache hits are served without creating the bridge. Any miss or value that fails
+    // to parse falls back to the library, which re-checks the same cache before it
+    // queries, so the fallback path stays correct on its own.
+    private fun cacheSegment(raw: String): String {
+        val hex = "0123456789ABCDEF"
+        val out = StringBuilder(raw.length)
+        for (byte in raw.toByteArray(Charsets.UTF_8)) {
+            val value = byte.toInt() and 0xFF
+            val ch = value.toChar()
+            if (ch == ':' || ch == '%') {
+                out.append('%').append(hex[value ushr 4]).append(hex[value and 0x0F])
+            } else {
+                out.append(ch)
+            }
+        }
+        return out.toString()
+    }
+
+    private fun cacheKeyOf(type: Char, result: Char, key: String): String =
+        "dkcb::${type}:${result}:user:${cacheSegment(key)}"
+
+    private inline fun <T> fastCached(
+        key: String, type: Char, result: Char, build: (String) -> T
+    ): T? {
+        recordFingerprintDemand(key)
+        val value = cache.getString(cacheKeyOf(type, result, key), null)?.let { runCatching { build(it) }.getOrNull() }
+        recordCacheResult(key, value != null)
+        return value
+    }
+
+    private inline fun <T> fastCachedList(
+        key: String, type: Char, result: Char, build: (List<String>) -> List<T>
+    ): List<T>? {
+        recordFingerprintDemand(key)
+        val value = cache.getStringList(cacheKeyOf(type, result, key), null)?.let { runCatching { build(it) }.getOrNull() }
+        recordCacheResult(key, value != null)
+        return value
+    }
+
+    private fun recordFingerprintDemand(key: String) {
+        if (Thread.currentThread() === patchThread && key.startsWith("fingerprint:")) {
+            planRecorder.recordDemand(key.removePrefix("fingerprint:"))
+        }
+    }
+
+    private fun recordCacheResult(key: String, hit: Boolean) {
+        if (Thread.currentThread() !== patchThread) return
+        if (hit) {
+            startupMetrics.cacheHits++
+            if (key in startupMetrics.completed) startupMetrics.used.add(key)
+        } else {
+            startupMetrics.cacheMisses++
+            if (startupMetrics.missKeys.size < 8) startupMetrics.missKeys.add(key)
+        }
+    }
 }
 
-val ExtensionResourceHook = patch {
+val ExtensionResourceHook = patch(name = "<ExtensionResourceHook>") {
+    hookExtensionClassLoading(this::class.java.classLoader!!)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         // WebView and configuration changes replace AssetManagers, dropping manually added paths.
         // Add module assets before the replacement becomes visible to background threads.
@@ -424,7 +791,7 @@ val ExtensionResourceHook = patch {
 
             override fun onActivityCreated(activity: Activity, bundle: Bundle?) {
                 Logger.printDebug { "onActivityCreated $activity" }
-                if (!handleWebView) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !handleWebView) {
                     WebView(activity).destroy()
                     appContext.addModuleAssets()
                     handleWebView = true

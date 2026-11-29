@@ -19,6 +19,15 @@ import app.morphe.extension.youtube.settings.Settings;
 
 @SuppressWarnings("unused")
 public final class QuickActionButtonsFilter extends Filter {
+
+    /**
+     * Only the components of the quick actions of the player are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
     private static final String QUICK_ACTIONS_PATH = "quick_actions.e";
 
     private final StringTrieSearch exceptions = new StringTrieSearch();

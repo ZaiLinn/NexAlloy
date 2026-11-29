@@ -114,6 +114,29 @@ private fun findLongestOpcodeSequence(filters: List<InstructionFilter>): List<In
  */
 annotation class StrictQuery
 
+/**
+ * All Fingerprint objects register themselves here on class initialization.
+ * PatchExecutor force-loads every Fingerprint subclass of a cold start, then
+ * prefetches the registered queries in parallel (see PatchExecutor).
+ */
+internal object FingerprintRegistry {
+    private val instances = java.util.concurrent.ConcurrentHashMap<String, Fingerprint>()
+
+    val all: Collection<Fingerprint> get() = instances.values
+
+    fun register(fingerprint: Fingerprint) {
+        // Only singleton objects have a class name that uniquely identifies their query.
+        // Parameterized instances of the same class must resolve on demand instead.
+        val type = fingerprint.javaClass
+        if (type.declaredFields.any {
+                it.name == "INSTANCE" && it.type == type &&
+                    java.lang.reflect.Modifier.isStatic(it.modifiers)
+            }) {
+            instances[fingerprint.cacheKey] = fingerprint
+        }
+    }
+}
+
 open class Fingerprint private constructor(
     val classFingerprint: Fingerprint? = null,
     private val declaredDefiningClass: (DexKitBridge.() -> CharSequence)? = null,
@@ -128,6 +151,10 @@ open class Fingerprint private constructor(
     val stringFilters: List<StringFilter>? = null,
     val custom: (MethodMatcher.() -> Unit)? = null,
 ) {
+    init {
+        FingerprintRegistry.register(this)
+    }
+
     context(bridge: DexKitBridge)
     val strings: List<String>?
         get() = stringFilters?.map { it.stringValue }

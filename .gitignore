@@ -27,3 +27,9 @@ signing.properties
 # Local scratch
 .vibe-debug/
 .wip/
+HANDOFF.md
+CODEX-TASKS.md
+
+# Python device tooling
+__pycache__/
+*.py[cod]

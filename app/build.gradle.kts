@@ -1,3 +1,4 @@
+import com.android.build.api.variant.BuildConfigField
 import com.google.protobuf.gradle.proto
 import groovy.json.JsonGenerator
 import groovy.xml.MarkupBuilder
@@ -16,27 +17,26 @@ val gitCommitHashProvider = providers.exec {
     commandLine("git", "rev-parse", "--short", "HEAD")
     isIgnoreExitValue = true
     workingDir = rootProject.rootDir
-}.standardOutput.asText!!
+}.standardOutput.asText.map { it.trim().ifEmpty { "snapshot" } }
 
 val gitCommitDateProvider = providers.exec {
-    commandLine("git log -1 --format=%ct".split(" "))
+    commandLine("git", "log", "-1", "--format=%ct")
     isIgnoreExitValue = true
     workingDir = rootProject.rootDir
-}.standardOutput.asText!!
+}.standardOutput.asText.map { it.trim().ifEmpty { "0" } }
 
 android {
     namespace = "io.github.nexalloy"
 
     defaultConfig {
         applicationId = "io.github.zailinn.nexalloy"
-        versionCode = 150
+        targetSdk = 37
+        versionCode = 158
         versionName = "2.0.$versionCode"
         val patchVersion = Properties().apply {
             rootProject.file("morphe-patches/gradle.properties").inputStream().use { load(it) }
         }["version"]
         buildConfigField("String", "PATCH_VERSION", "\"$patchVersion\"")
-        buildConfigField("String", "COMMIT_HASH", "\"${gitCommitHashProvider.get().trim().ifEmpty { "snapshot" }}\"")
-        buildConfigField("long", "COMMIT_DATE", "${gitCommitDateProvider.get().trim().ifEmpty { "0" }}L")
     }
     androidResources {
         additionalParameters += arrayOf("--allow-reserved-package-id", "--package-id", "0x4b")
@@ -90,6 +90,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        // Extension logging uses android.util.Log, which is not mocked on the JVM.
+        unitTests.isReturnDefaultValues = true
     }
     sourceSets {
         named("main") {
@@ -163,9 +167,9 @@ dependencies {
     debugImplementation(kotlin("reflect"))
     compileOnly(libs.xposed)
     compileOnly(libs.libxposed.api)
-    // Fingerprint regression tests also load patch entry points referencing these APIs.
-    testRuntimeOnly(libs.xposed)
-    testRuntimeOnly(libs.libxposed.api)
+    // Fingerprint regression and hook unit tests reference Xposed APIs at compile and runtime.
+    testImplementation(libs.xposed)
+    testImplementation(libs.libxposed.api)
     implementation(libs.libxposed.service)
 //    implementation(project(":extensions"))
     compileOnly(project(":stub"))
@@ -411,6 +415,15 @@ androidComponents {
     }
 
     onVariants { variant ->
+        variant.buildConfigFields?.put(
+            "COMMIT_HASH",
+            gitCommitHashProvider.map { BuildConfigField("String", "\"$it\"", null) }
+        )
+        variant.buildConfigFields?.put(
+            "COMMIT_DATE",
+            gitCommitDateProvider.map { BuildConfigField("long", "${it}L", null) }
+        )
+
         val variantName = variant.name.uppercaseFirstChar()
         val strTask = project.tasks.register<GenerateStringsTask>("generateStrings$variantName") {
             inputDirectory.set(project.file("../morphe-patches/patches/src/main/resources/addresources"))

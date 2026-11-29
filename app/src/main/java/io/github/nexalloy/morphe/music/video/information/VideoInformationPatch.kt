@@ -76,6 +76,7 @@ private inline fun safeHook(block: () -> Unit) {
  * video id, video length, playback position and a seek callback for YouTube Music.
  */
 val musicVideoInformationPatch = patch(
+    name = "<MusicVideoInformation>",
     description = "Hooks video ID, video time, video length and seekTo for YouTube Music.",
 ) {
     val seekMethod = ::musicPlayerSeekMethod.method

@@ -60,7 +60,9 @@ import io.github.nexalloy.morphe.reddit.misc.sharecontent.RedditSharePostContent
 import io.github.nexalloy.morphe.reddit.misc.sharesheet.OpenRedditSystemShareSheet
 
 internal const val REDDIT_PACKAGE = "com.reddit.frontpage"
-private const val REDDIT_PORT_VERSION = "2026.39.1"
+internal const val REDDIT_PORT_VERSION = "2026.39.1"
+private const val REDDIT_MIN_MODERN_MAJOR = 2026
+private const val REDDIT_MIN_MODERN_MINOR = 30
 
 private val existingRedditPatches = arrayOf(
     // Adds the module assets to the host resources, for the extension settings UI.
@@ -129,5 +131,23 @@ private val redditVersionPatches = arrayOf(
 
 val RedditPatches = existingRedditPatches + redditVersionPatches
 
-internal fun redditPatchesForVersion(versionName: String?) =
-    if (versionName == REDDIT_PORT_VERSION) RedditPatches else existingRedditPatches
+/**
+ * Reddit 2026.30.0+ migrated settings and feed architecture to the modern Compose stack.
+ * Enable the full patch set across 2026.30.0+ (with per-patch fail-closed isolation in
+ * [io.github.nexalloy.PatchExecutor]) instead of disabling 50+ features on minor hotfixes.
+ * A version that cannot be read or parsed is not proven modern, so only the core patch
+ * set applies; users can override with the force_all_reddit_patches preference.
+ */
+internal fun isModernRedditVersion(versionName: String?): Boolean {
+    if (versionName.isNullOrBlank()) return false
+    val parts = versionName.trim().split('.')
+    val major = parts.getOrNull(0)?.toIntOrNull() ?: return false
+    val minor = parts.getOrNull(1)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+    return major > REDDIT_MIN_MODERN_MAJOR ||
+        (major == REDDIT_MIN_MODERN_MAJOR && minor >= REDDIT_MIN_MODERN_MINOR)
+}
+
+internal fun redditPatchesForVersion(
+    versionName: String?,
+    forceAllPatches: Boolean = false,
+) = if (forceAllPatches || isModernRedditVersion(versionName)) RedditPatches else existingRedditPatches

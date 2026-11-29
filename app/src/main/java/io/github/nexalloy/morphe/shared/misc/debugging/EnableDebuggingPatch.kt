@@ -73,6 +73,7 @@ fun enableDebuggingPatch(
     // Hook the methods that look up if a feature flag is active.
     ::experimentalBooleanFeatureFlagFingerprint.hookMethod {
         after {
+            if (it.throwable != null) return@after
             it.result = EnableDebuggingPatch.isBooleanFeatureFlagEnabled(
                 it.result as Boolean,
                 it.args.atLast(2) as Long
@@ -83,6 +84,7 @@ fun enableDebuggingPatch(
     if (hookIndexedBooleanFeatureFlag()) {
         ::experimentalIndexedBooleanFeatureFlagFingerprint.hookMethod {
             after {
+                if (it.throwable != null) return@after
                 it.result = EnableDebuggingPatch.isBooleanFeatureFlagEnabled(
                     it.result as Boolean,
                     it.args.atLast(2) as Long
@@ -94,6 +96,7 @@ fun enableDebuggingPatch(
     if (hookDoubleFeatureFlag()) {
         ::experimentalDoubleFeatureFlagFingerprint.hookMethod {
             after {
+                if (it.throwable != null) return@after
                 it.result = EnableDebuggingPatch.isDoubleFeatureFlagEnabled(
                     it.result as Double,
                     it.args.atLast(2) as Long,
@@ -106,6 +109,7 @@ fun enableDebuggingPatch(
     if (hookLongFeatureFlag()) {
         ::experimentalLongFeatureFlagFingerprint.memberOrNull?.hookMethod {
             after {
+                if (it.throwable != null) return@after
                 it.result = EnableDebuggingPatch.isLongFeatureFlagEnabled(
                     it.result as Long,
                     it.args.atLast(2) as Long,
@@ -118,6 +122,7 @@ fun enableDebuggingPatch(
     if (hookStringFeatureFlag()) {
         ::experimentalStringFeatureFlagFingerprint.memberOrNull?.hookMethod {
             after {
+                if (it.throwable != null) return@after
                 it.result = EnableDebuggingPatch.isStringFeatureFlagEnabled(
                     it.result as String,
                     it.args.atLast(2) as Long,
@@ -132,6 +137,7 @@ fun enableDebuggingPatch(
         check(flagIndex >= 0)
         method.hookMethod {
             after {
+                if (it.throwable != null) return@after
                 val flag = it.args[flagIndex] as Long
                 it.result = when (val original = it.result) {
                     is Boolean -> EnableDebuggingPatch.isBooleanFeatureFlagEnabled(original, flag)

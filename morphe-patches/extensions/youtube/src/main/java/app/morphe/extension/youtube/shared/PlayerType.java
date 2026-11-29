@@ -94,7 +94,32 @@ public enum PlayerType {
             Logger.printDebug(() -> "Changed to: " + type);
 
             currentPlayerType = type;
+            // Keep the Litho filter scope in sync with the player state.
+            app.morphe.extension.shared.patches.components.LithoFilterPatch
+                    .setWatchPageActive(type.isWatchPageActive());
             onChange.invoke(type);
+        }
+    }
+
+    /**
+     * Check if the regular watch page is active, which is true for every player type
+     * that shows (or keeps alive behind a minimized player) the regular video player.
+     * <p>
+     * False only for no video, a Short, and the home feed inline playback, where no
+     * watch page component can be created. Used to skip the watch page only Litho
+     * filters while scrolling the home feed.
+     *
+     * @return If the regular watch page is active.
+     */
+    public boolean isWatchPageActive() {
+        // Every type not listed here shows or keeps the regular watch page.
+        switch (this) {
+            case NONE:
+            case HIDDEN:
+            case INLINE_MINIMAL:
+                return false;
+            default:
+                return true;
         }
     }
 

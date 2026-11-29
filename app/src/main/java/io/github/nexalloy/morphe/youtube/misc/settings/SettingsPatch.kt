@@ -126,17 +126,35 @@ val SettingsHook = patch(
         before { NativeSnackbarPatch.initialize() }
     }
 
-    BottomUiContainerOnLayoutFingerprint.hookMethod(scopedHook(
-        FrameLayout::class.java.getDeclaredMethod("onLayout", Boolean::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-    ) {
-        after {
-            if (it.thisObject === outerParam.thisObject) {
-                NativeSnackbarPatch.removeExtraBottomRoom(it.thisObject as FrameLayout)
+    // Avoid hooking android.widget.FrameLayout.onLayout globally across every FrameLayout in YouTube
+    // when BottomUiContainer.onLayout's post-super state (recording shownView.getTop()) can be updated directly.
+    val shownViewField = runCatching { ::bottomUiShownViewField.field.apply { isAccessible = true } }.getOrNull()
+    val shownTopField = runCatching { ::bottomUiShownTopField.field.apply { isAccessible = true } }.getOrNull()
+    if (shownViewField != null && shownTopField != null) {
+        BottomUiContainerOnLayoutFingerprint.hookMethod {
+            after {
+                if (it.hasThrowable()) return@after
+                val container = it.thisObject as FrameLayout
+                NativeSnackbarPatch.removeExtraBottomRoom(container)
+                val shown = shownViewField.get(container) as? android.view.View
+                if (shown != null) {
+                    shownTopField.setInt(container, shown.top)
+                }
             }
         }
-    })
+    } else {
+        BottomUiContainerOnLayoutFingerprint.hookMethod(scopedHook(
+            FrameLayout::class.java.getDeclaredMethod("onLayout", Boolean::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+        ) {
+            after {
+                if (it.thisObject === outerParam.thisObject) {
+                    NativeSnackbarPatch.removeExtraBottomRoom(it.thisObject as FrameLayout)
+                }
+            }
+        })
+    }
 
     // Add an "About" preference to the top.
     preferences += NonInteractivePreference(

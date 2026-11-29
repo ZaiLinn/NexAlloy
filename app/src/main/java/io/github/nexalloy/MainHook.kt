@@ -1,6 +1,8 @@
 package io.github.nexalloy
 
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
 import app.morphe.extension.shared.Utils
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -8,13 +10,12 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
-import io.github.nexalloy.common.CHECK_BETA_UPDATES
-import io.github.nexalloy.common.UpdateChecker
 import io.github.nexalloy.morphe.ResourceFinder
-import io.github.nexalloy.morphe.resourceMappings
 import io.github.nexalloy.morphe.reddit.REDDIT_PACKAGE
-import io.github.nexalloy.hookMethod
+import io.github.nexalloy.morphe.reddit.isModernRedditVersion
 import io.github.nexalloy.morphe.reddit.redditPatchesForVersion
+import io.github.nexalloy.morphe.resourceMappings
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainHook : XposedModule() {
     lateinit var param: PackageReadyParam
@@ -36,15 +37,14 @@ class MainHook : XposedModule() {
         if (!shouldHook(param.packageName)) return
         this.param = param
 
-        hookHostLibraryFallback()
+        injectHostClassLoaderToSelf(MainHook::class.java.classLoader!!, param.classLoader)
 
-        inContext(param) { app ->
+        var prewarmedExecutor: PatchExecutor? = null
+        var resolvedPatches: Array<Patch>? = null
+        val prewarmStarted = AtomicBoolean(false)
+
+        fun initHostEnvironment(app: Application): Array<Patch>? {
             this.app = app
-            if (isReVancedPatched(param)) {
-                Utils.showToastLong("NexAlloy module does not work with patched app")
-                return@inContext
-            }
-
             resourceMappings = object : ResourceFinder {
                 override operator fun get(type: String, name: String): Int {
                     val id = app.resources.getIdentifier(name, type, param.packageName)
@@ -52,43 +52,63 @@ class MainHook : XposedModule() {
                     return id
                 }
             }
-
-            val patches = if (param.packageName == REDDIT_PACKAGE) {
-                redditPatchesForVersion(app.packageManager.getPackageInfo(REDDIT_PACKAGE, 0).versionName)
+            return if (param.packageName == REDDIT_PACKAGE) {
+                val forceAll = getRemotePreferences(REDDIT_PACKAGE)
+                    .getBoolean("force_all_reddit_patches", false)
+                val versionName = runCatching {
+                    app.packageManager.getPackageInfo(REDDIT_PACKAGE, 0).versionName
+                }.getOrNull()
+                if (!forceAll && !isModernRedditVersion(versionName)) {
+                    XposedBridge.log(
+                        "NexAlloy: Reddit version \"$versionName\" is not verified as 2026.30.0+; applying core patches only. " +
+                            "Enable force_all_reddit_patches to override."
+                    )
+                }
+                redditPatchesForVersion(versionName, forceAllPatches = forceAll)
             } else {
-                patchesByPackage[param.packageName] ?: return@inContext
+                patchesByPackage[param.packageName]
             }
-            PatchExecutor(app, param, this).applyPatches(patches)
+        }
+
+        // Start cold-start cache validation, immediate toast, and native DexKit indexing
+        // as soon as the Application base context is attached, overlapping with host
+        // ContentProvider initialization before Application.onCreate runs.
+        val expectedAppClassName = param.applicationInfo.className ?: Application::class.java.name
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java).hookMethod {
+            after { hookParam ->
+                val candidate = hookParam.thisObject as? Application ?: return@after
+                if (candidate.javaClass.name != expectedAppClassName) return@after
+                if (!prewarmStarted.compareAndSet(false, true)) return@after
+                Utils.setContext(candidate)
+                if (isReVancedPatched(param)) return@after
+                val patches = runCatching { initHostEnvironment(candidate) }.getOrNull() ?: return@after
+                resolvedPatches = patches
+                // Never let early initialization escape into the host's attachBaseContext;
+                // on failure the onCreate path rebuilds the executor and applies patches
+                // synchronously (prepared stays false).
+                runCatching {
+                    PatchExecutor(candidate, param, this@MainHook)
+                }.onSuccess { executor ->
+                    prewarmedExecutor = executor
+                    runCatching { executor.prewarmIfColdAsync(patches) }
+                        .onFailure { XposedBridge.log(it) }
+                }.onFailure { XposedBridge.log(it) }
+            }
+        }
+
+        inContext(param) { app ->
+            if (isReVancedPatched(param)) {
+                Utils.showToastLong("NexAlloy module does not work with patched app")
+                return@inContext
+            }
+            val patches = resolvedPatches ?: initHostEnvironment(app) ?: return@inContext
+            val executor = prewarmedExecutor ?: PatchExecutor(app, param, this)
+            executor.applyPatches(patches)
         }
     }
 
-    /**
-     * The extension code references libraries the host app bundles, such as Litho's yoga,
-     * which the module class loader cannot resolve on its own. The patcher merges the
-     * extension into the host dex instead, so classes like these were always reachable
-     * there. Redirect the module loader's failed lookups to the host class loader, which
-     * only happens after its own dex and parents missed, so normal lookups are unaffected.
-     */
-    private fun hookHostLibraryFallback() {
-        val moduleClassLoader = MainHook::class.java.classLoader
-        ClassLoader::class.java
-            .getDeclaredMethod("loadClass", String::class.java)
-            .apply { isAccessible = true }
-            .hookMethod {
-                after {
-                    if (it.throwable !is ClassNotFoundException) return@after
-                    if (it.thisObject !== moduleClassLoader) return@after
-                    val name = it.args[0] as String
-                    // Setting the result alone clears the throwable; setting the
-                    // throwable, even to null, would clear the result again.
-                    runCatching { param.classLoader.loadClass(name) }.onSuccess { hostClass ->
-                        it.result = hostClass
-                    }
-                }
-            }
-    }
-
-    private fun isReVancedPatched(param: PackageReadyParam): Boolean {        return runCatching {
+    private fun isReVancedPatched(param: PackageReadyParam): Boolean {
+        return runCatching {
             param.classLoader.loadClass("app.morphe.extension.shared.Utils")
         }.isSuccess || runCatching {
             param.classLoader.loadClass("app.morphe.extension.shared.utils.Utils")
@@ -103,18 +123,13 @@ class MainHook : XposedModule() {
 
 context(xposed: XposedInterface)
 fun inContext(lpparam: PackageReadyParam, f: (Application) -> Unit) {
-    val appClazz = XposedHelpers.findClass(lpparam.applicationInfo.className, lpparam.classLoader)
+    val appClassName = lpparam.applicationInfo.className ?: Application::class.java.name
+    val appClazz = XposedHelpers.findClass(appClassName, lpparam.classLoader)
     appClazz.getMethod("onCreate").hookMethod {
         before {
             val app = it.thisObject as Application
             Utils.setContext(app)
             f(app)
-            if (modulePath.startsWith("/data/app/")) {
-                val prefs = xposed.getRemotePreferences("prefs")
-                if (!prefs.getBoolean("disable_auto_check_update", false)) {
-                    UpdateChecker { prefs.getBoolean(CHECK_BETA_UPDATES, false) }.hookNewActivity()
-                }
-            }
         }
     }
 }

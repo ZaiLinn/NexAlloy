@@ -6,9 +6,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.nexalloy.ExtensionResourceHook
 import io.github.nexalloy.addModuleAssets
 import io.github.nexalloy.atLast
-import io.github.nexalloy.hookExtensionClassLoading
 import io.github.nexalloy.hookMethod
-import io.github.nexalloy.injectHostClassLoaderToSelf
 import io.github.nexalloy.morphe.shared.misc.CheckRecycleBitmapMediaSession
 import io.github.nexalloy.morphe.shared.misc.debugging.experimentalBooleanFeatureFlagFingerprint
 import io.github.nexalloy.morphe.shared.misc.debugging.experimentalIndexedBooleanFeatureFlagFingerprint
@@ -121,8 +119,7 @@ import io.github.nexalloy.patch
 import org.luckypray.dexkit.wrap.DexMethod
 
 val ExtensionHook = patch(name = "<ExtensionHook>") {
-    injectHostClassLoaderToSelf(this::class.java.classLoader!!, classLoader)
-    hookExtensionClassLoading(this::class.java.classLoader!!)
+    dependsOn(ExtensionResourceHook)
     DexMethod("$YOUTUBE_MAIN_ACTIVITY_CLASS_TYPE->onCreate(Landroid/os/Bundle;)V").hookMethod {
         before {
             val mainActivity = it.thisObject as Activity
@@ -130,8 +127,6 @@ val ExtensionHook = patch(name = "<ExtensionHook>") {
             Utils.setContext(mainActivity)
         }
     }
-
-    ExtensionResourceHook.run(this)
 }
 
 private val overrides = mutableMapOf<Long, (Boolean) -> Boolean>()
@@ -144,7 +139,7 @@ fun insertLiteralOverride(id: Long, override: (Boolean) -> Boolean) {
     overrides[id] = override
 }
 
-val FeatureOverride = patch {
+val FeatureOverride = patch(name = "<FeatureOverride>") {
     dependsOn(VersionCheck)
 
     val methods = mutableListOf(::experimentalBooleanFeatureFlagFingerprint.method)
@@ -152,11 +147,22 @@ val FeatureOverride = patch {
         methods += ::experimentalIndexedBooleanFeatureFlagFingerprint.method
     }
     methods.forEach { method ->
+        val signature = "${method.declaringClass.name}.${method.name}"
+        val reportedBridgeFailure = java.util.concurrent.atomic.AtomicBoolean()
         method.hookMethod {
             priority = XposedInterface.PRIORITY_DEFAULT - 1
             after {
-                val id = it.args.atLast(2) as Long
-                val orig = it.result as Boolean
+                val failure = it.throwable
+                val orig = if (failure == null) it.result as? Boolean else
+                    boxedLongBooleanFlagDefault(failure, signature, it.args)
+                if (orig == null) return@after
+                if (failure != null) {
+                    it.result = orig
+                    if (reportedBridgeFailure.compareAndSet(false, true)) {
+                        de.robv.android.xposed.XposedBridge.log("NexAlloy recovered boxed flag ID validation for $signature using host default")
+                    }
+                }
+                val id = it.args.atLast(2) as? Long ?: return@after
                 val match = overrides[id] ?: return@after
                 it.result = match(orig)
             }

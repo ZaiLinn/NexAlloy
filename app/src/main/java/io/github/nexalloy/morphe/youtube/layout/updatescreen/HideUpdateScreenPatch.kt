@@ -13,6 +13,7 @@ import io.github.nexalloy.patch
  * the constructor argument before it runs.
  */
 internal val hideUpdateScreenPatch = patch(
+    name = "<HideUpdateScreen>",
     description = "Hides the YouTube undismissable 'Update your app' dialog."
 ) {
     dependsOn(VersionCheck)

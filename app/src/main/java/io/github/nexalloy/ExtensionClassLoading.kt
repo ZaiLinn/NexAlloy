@@ -14,12 +14,16 @@ import android.view.View
 import de.robv.android.xposed.XposedHelpers
 import java.lang.reflect.Constructor
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+private val extensionClassLoadingHooked = AtomicBoolean(false)
 
 /**
  * Resolve module classes at framework inflation entry points. Changing the host's parent
  * ClassLoader would make ART fall back to Java class lookup for the entire application.
  */
 fun hookExtensionClassLoading(moduleLoader: ClassLoader) {
+    if (!extensionClassLoadingHooked.compareAndSet(false, true)) return
     val viewConstructors = ConcurrentHashMap<String, Constructor<out View>>()
     val hasViewContext = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     val createView = if (hasViewContext) {

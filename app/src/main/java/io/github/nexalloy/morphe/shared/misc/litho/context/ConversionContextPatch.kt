@@ -35,8 +35,8 @@ data class ConversionContext(val conversion: Any) : ContextInterface {
 internal val conversionContextPatch = patch(
     description = "Hooks the method to use the conversion context in an extension."
 ) {
-    identifierField = ::identifierFieldData.field
-    pathBuilderField = ::stringBuilderFieldData.field
-    horizontalSwipeField = ::horizontalSwipeFieldData.field
-    heightConstraint = ::heightConstraintData.field
+    identifierField = ::identifierFieldData.field.apply { isAccessible = true }
+    pathBuilderField = ::stringBuilderFieldData.field.apply { isAccessible = true }
+    horizontalSwipeField = ::horizontalSwipeFieldData.field.apply { isAccessible = true }
+    heightConstraint = ::heightConstraintData.field.apply { isAccessible = true }
 }

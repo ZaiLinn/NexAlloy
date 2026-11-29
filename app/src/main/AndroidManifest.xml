@@ -13,6 +13,8 @@
         <package android:name="com.google.android.apps.photos" />
         <package android:name="com.instagram.android" />
         <package android:name="com.instagram.barcelona" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.twitter.android" />
     </queries>
 
     <application
@@ -22,7 +24,7 @@
         android:supportsRtl="true"
         android:theme="@style/MainTheme"
         android:description="@string/app_description"
-        tools:targetApi="31">
+        tools:targetApi="37">
 
         <activity-alias
             android:name=".activity.SettingsActivityAlias"

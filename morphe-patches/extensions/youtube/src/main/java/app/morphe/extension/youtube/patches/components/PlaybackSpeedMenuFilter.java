@@ -14,6 +14,15 @@ import app.morphe.extension.youtube.settings.Settings;
 public final class PlaybackSpeedMenuFilter extends Filter {
 
     /**
+     * Only the components of the playback speed menu of the player are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
+
+    /**
      * Old litho based speed selection menu.
      */
     public static volatile boolean isOldPlaybackSpeedMenuVisible;

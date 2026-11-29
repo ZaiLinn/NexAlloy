@@ -77,6 +77,10 @@ class ApkContext(apkPath: String) : Closeable {
             EnumSet.of(AppAttribute.VERSION_NAME),
             JadxSecurity(JadxSecurityFlag.none())
         )
-        return AppVersion(manifest.parse().versionName!!.removeSuffix("-SECONDARY"))
+        // Keep only the leading dotted-numeric part: X uses version names like
+        // "12.46.1-prod.01" and YT Music appends "-SECONDARY".
+        val versionName = manifest.parse().versionName!!
+        val numericPrefix = Regex("""\d+(\.\d+)*""").find(versionName)?.value
+        return AppVersion(numericPrefix ?: versionName)
     }
 }

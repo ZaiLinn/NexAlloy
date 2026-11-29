@@ -74,7 +74,7 @@ data class VersionInfo(val versionCode: Int, val versionName: String) {
     }
 }
 
-const val OWNER = "NexAlloy"
+const val OWNER = "ZaiLinn"
 const val REPO = "NexAlloy"
 const val currentVersionCode = BuildConfig.VERSION_CODE
 const val CHECK_BETA_UPDATES = "check_beta_updates"
@@ -129,6 +129,14 @@ class UpdateChecker(private val checkBetaUpdates: () -> Boolean = { false }) : C
                 )
                 if (response.statusCode != 200) {
                     Logger.printException { "Failed to fetch latest release: HTTP ${response.statusCode}" }
+                    if (!silent) {
+                        val msg = if (response.statusCode == 404) {
+                            "No prebuilt releases published (source-only repository)."
+                        } else {
+                            "Failed to check for updates (HTTP ${response.statusCode})."
+                        }
+                        Utils.showToastLong(msg)
+                    }
                     return@launch
                 }
 
@@ -147,6 +155,7 @@ class UpdateChecker(private val checkBetaUpdates: () -> Boolean = { false }) : C
                 }
             } catch (e: Throwable) {
                 Logger.printException({ "checkUpdate error" }, e)
+                if (!silent) Utils.showToastLong("Failed to check for updates: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }

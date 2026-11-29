@@ -42,6 +42,15 @@ import app.morphe.extension.youtube.settings.Settings;
 @SuppressWarnings("unused")
 public final class VideoActionButtonsFilter extends Filter {
 
+    /**
+     * Only the components of the video action buttons of the watch page are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
+
     public enum ActionButton {
         ASK(
                 Settings.HIDE_ASK_BUTTON.get(),

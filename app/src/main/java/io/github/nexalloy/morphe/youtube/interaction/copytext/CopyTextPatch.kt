@@ -9,6 +9,7 @@ package io.github.nexalloy.morphe.youtube.interaction.copytext
 
 import android.view.MotionEvent
 import app.morphe.extension.youtube.patches.CopyTextPatch
+import app.morphe.extension.youtube.settings.Settings
 import com.facebook.litho.ComponentHost
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.shared.misc.textcomponent.hookLithoSpannableString
@@ -21,13 +22,21 @@ val copyTextPatch = patch(
     name = "Copy text",
     description = "Adds options to copy the video title and comments by tapping and holding them."
 ) {
-    dependsOn(lithoSpannableStringPatch, VideoInformationPatch)
-
     PreferenceScreen.GENERAL.addPreferences(
         SwitchPreference("morphe_copy_video_title", summary = true),
         SwitchPreference("morphe_copy_comments", summary = true),
         SwitchPreference("morphe_copy_select_text", summary = true)
     )
+
+    // All three settings declare rebootApp = true and are cached in static final fields in CopyTextPatch.java.
+    if (!Settings.COPY_VIDEO_TITLE.get() &&
+        !Settings.COPY_COMMENTS.get() &&
+        !Settings.COPY_SELECT_TEXT.get()
+    ) {
+        return@patch
+    }
+
+    dependsOn(lithoSpannableStringPatch, VideoInformationPatch)
 
     // Verify stubbed classes are not obfuscated.
     classLoader.loadClass("com.facebook.litho.TextContent")
@@ -40,7 +49,10 @@ val copyTextPatch = patch(
     // so the host that draws them is found by its text when touched.
     ComponentHostDispatchTouchEventFingerprint.hookMethod {
         before {
-            CopyTextPatch.onComponentHostTouch(it.thisObject as ComponentHost, it.args[0] as MotionEvent)
+            val event = it.args[0] as? MotionEvent ?: return@before
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                CopyTextPatch.onComponentHostTouch(it.thisObject as ComponentHost, event)
+            }
         }
     }
 }

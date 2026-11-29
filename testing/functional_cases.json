@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "result_statuses": ["passed", "failed", "blocked", "not_run"],
+  "notes": [
+    "Run on the signed Release APK after the fingerprint unit tests.",
+    "Record host version, installed module APK hash, evidence and any restored preference changes.",
+    "A blocked network, missing account or unavailable caption track is not a passing test.",
+    "Do not publish posts, comments or messages during these checks."
+  ],
+  "cases": [
+    {"id": "music.playback", "app": "music", "steps": ["Open an available track", "Observe playback for at least 10 seconds"], "expected": "Playback stays active with an advancing position and no player error."},
+    {"id": "music.skip", "app": "music", "steps": ["Skip to the next track", "Observe title and playback state"], "expected": "The track changes and playback resumes."},
+    {"id": "music.background", "app": "music", "steps": ["Start a track", "Return to the launcher", "Observe the session for at least 15 seconds"], "expected": "Playback continues in the background."},
+    {"id": "music.spoof", "app": "music", "steps": ["Confirm Spoof video streams is enabled", "Play and skip tracks", "Inspect player and module logs"], "expected": "The enabled spoof path plays streams without a player or host-config parsing error."},
+    {"id": "youtube.playback", "app": "youtube", "steps": ["Open an available regular video", "Observe playback for at least 10 seconds"], "expected": "Video playback progresses without a player error."},
+    {"id": "youtube.captions", "app": "youtube", "steps": ["Choose a video with an available caption track", "Enable captions", "Observe rendered captions"], "expected": "Caption text renders and playback continues. Restore any changed preference."},
+    {"id": "youtube.player", "app": "youtube", "steps": ["Pause and resume playback", "Seek", "Enter and leave fullscreen"], "expected": "Controls respond, playback continues, and player/overlay hooks do not throw."},
+    {"id": "reddit.search", "app": "reddit", "steps": ["Open Morphe settings", "Search for an existing setting", "Open the result and return"], "expected": "The result navigates to the corresponding setting and back navigation works."},
+    {"id": "reddit.download", "app": "reddit", "steps": ["Choose a public media post", "Download one small media item", "Verify the new local file and inspect logs"], "expected": "A nonempty media file is saved without a download hook error. Remove only the file created by this test."},
+    {"id": "reddit.filter", "app": "reddit", "steps": ["Choose a deterministic filter case", "Record its original setting", "Compare the same input with the filter off and on", "Restore the original setting"], "expected": "The same matching input changes visibility according to the filter setting."}
+  ]
+}

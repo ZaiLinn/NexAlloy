@@ -26,6 +26,15 @@ import app.morphe.extension.youtube.shared.ShortsPlayerState;
 @SuppressWarnings("unused")
 public final class DescriptionComponentsFilter extends Filter {
 
+    /**
+     * Only the components of the video description of the watch page are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
+
     private static final String INFOCARDS_SECTION_PATH = "infocards_section.e";
 
     private final StringFilterGroup askGeminiButton;

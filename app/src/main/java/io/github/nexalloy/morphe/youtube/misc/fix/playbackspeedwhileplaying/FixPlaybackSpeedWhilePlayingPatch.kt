@@ -14,6 +14,7 @@ import io.github.nexalloy.patch
  * the method runs: the field is read, and the method is skipped when the change is blocked.
  */
 internal val fixPlaybackSpeedWhilePlayingPatch = patch(
+    name = "<FixPlaybackSpeedWhilePlaying>",
     description = "Fixes a bug where the playback speed can incorrectly reset to 1.0x under certain conditions."
 ) {
     dependsOn(VersionCheck, PlayerTypeHook)

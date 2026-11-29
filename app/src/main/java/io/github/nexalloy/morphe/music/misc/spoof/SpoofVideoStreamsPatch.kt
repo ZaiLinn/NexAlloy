@@ -263,10 +263,12 @@ val spoofVideoStreamsPatch = patch(
 
     // The Onesie response of the app cannot be used with replaced streams. YouTube Music
     // does not have the check, and the fingerprint resolves to nothing then.
-    OnesieResponseCompatibilityFingerprint.memberOrNull?.hookMethod {
-        before {
-            if (SharedSpoofVideoStreamsPatch.skipOnesieCompatibilityCheck(it.args[0] as? String)) {
-                it.result = false
+    ::onesieResponseCompatibilityMethods.dexMethodList.forEach { method ->
+        method.hookMethod {
+            before {
+                if (SharedSpoofVideoStreamsPatch.skipOnesieCompatibilityCheck(it.args[0] as? String)) {
+                    it.result = false
+                }
             }
         }
     }

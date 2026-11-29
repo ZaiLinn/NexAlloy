@@ -58,6 +58,7 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_23_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_25_or_greater
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
+import io.github.nexalloy.morphe.youtube.shared.hookYouTubeViewById
 import io.github.nexalloy.morphe.youtube.video.speed.custom.TapAndHoldSpeedFingerprint
 import io.github.nexalloy.new
 import io.github.nexalloy.patch
@@ -655,35 +656,15 @@ val HideLayoutComponents = patch(
 
     // endregion
 
-    // id hook
-    DexMethod("Landroid/view/ViewGroup;->findViewById(I)Landroid/view/View;").hookMethod {
-        val parent_container = getIdIdentifier("parent_container")
-        val information_button = getIdIdentifier("information_button")
-        val related_chip_cloud = getIdIdentifier("related_chip_cloud")
-        val thumbnail_and_emoji_picker_container =
-            getIdIdentifier("thumbnail_and_emoji_picker_container")
-        val inline_extra_buttons_container = getIdIdentifier("inline_extra_buttons_container")
-        val jewels_button_container = getIdIdentifier("jewels_button_container")
-        val time_bar_chapter_title = getIdIdentifier("time_bar_chapter_title")
-        val time_bar_entry_point_tap_container =
-            getIdIdentifier("time_bar_entry_point_tap_container")
-        after {
-            val id = it.args[0] as Int
-            val view = it.result as? View ?: return@after
-            when (id) {
-                parent_container -> LayoutComponentsFilter.hideSubscribedChannelsBar(view)
-                information_button -> CommentsFilter.hideCommentsInfoButton(view)
-                related_chip_cloud -> LayoutComponentsFilter.hideInRelatedVideos(view)
-                thumbnail_and_emoji_picker_container -> CommentsFilter.hideLiveChatEmojiButton(view)
-                inline_extra_buttons_container -> CommentsFilter.hideLiveChatThanksButton(view)
-                jewels_button_container -> CommentsFilter.hideLiveChatGiftButton(view)
-                time_bar_chapter_title -> LayoutComponentsFilter.hideChapterTitle(view)
-                time_bar_entry_point_tap_container -> LayoutComponentsFilter.hideChaptersTimelineButton(
-                    view
-                )
-            }
-        }
-    }
+    // id hook (shared multiplexed View.findViewById dispatcher)
+    hookYouTubeViewById(getIdIdentifier("parent_container"), LayoutComponentsFilter::hideSubscribedChannelsBar)
+    hookYouTubeViewById(getIdIdentifier("information_button"), CommentsFilter::hideCommentsInfoButton)
+    hookYouTubeViewById(getIdIdentifier("related_chip_cloud"), LayoutComponentsFilter::hideInRelatedVideos)
+    hookYouTubeViewById(getIdIdentifier("thumbnail_and_emoji_picker_container"), CommentsFilter::hideLiveChatEmojiButton)
+    hookYouTubeViewById(getIdIdentifier("inline_extra_buttons_container"), CommentsFilter::hideLiveChatThanksButton)
+    hookYouTubeViewById(getIdIdentifier("jewels_button_container"), CommentsFilter::hideLiveChatGiftButton)
+    hookYouTubeViewById(getIdIdentifier("time_bar_chapter_title"), LayoutComponentsFilter::hideChapterTitle)
+    hookYouTubeViewById(getIdIdentifier("time_bar_entry_point_tap_container"), LayoutComponentsFilter::hideChaptersTimelineButton)
 
     if (is_21_23_or_greater) {
         val chapter = ThreadLocal<Boolean>()

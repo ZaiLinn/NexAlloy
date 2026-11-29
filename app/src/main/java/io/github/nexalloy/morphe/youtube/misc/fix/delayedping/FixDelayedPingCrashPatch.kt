@@ -6,6 +6,7 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_32_or_greater
 import io.github.nexalloy.patch
 
 internal val fixDelayedPingCrashPatch = patch(
+    name = "<FixDelayedPingCrash>",
     description = "Fixes a crash when a delayed ping is sent, such as when opening a Short."
 ) {
     dependsOn(VersionCheck)

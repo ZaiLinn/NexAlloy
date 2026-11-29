@@ -61,6 +61,7 @@ fun addSetPlaybackStateHook(hook: (playbackState: PlaybackState?) -> Unit) {
  * arguments (the session is the receiver of the framework call).
  */
 val mediaSessionHookPatch = patch(
+    name = "<MediaSessionHook>",
     description = "Hooks the metadata and the playback state that YouTube Music gives to its media session.",
 ) {
     val setMetadataMethod =

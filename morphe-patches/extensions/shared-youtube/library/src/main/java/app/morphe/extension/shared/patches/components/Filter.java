@@ -50,6 +50,22 @@ public abstract class Filter {
     public final List<StringFilterGroup> pathCallbacks = new ArrayList<>();
 
     /**
+     * If this filter only applies to components of the regular watch page (video player).
+     * <p>
+     * Patterns of such filters are kept in separate search trees that are not searched at
+     * all while the watch page is not active, such as while scrolling the home feed.
+     * This removes their matching cost from the layout of every non-watch-page component.
+     * <p>
+     * Only mark a filter as watch page only if all of its patterns are specific to the
+     * watch page. When in doubt, leave the default so no component is left unfiltered.
+     *
+     * @return If this filter applies only to the watch page. Default is false.
+     */
+    public boolean isWatchPageOnly() {
+        return false;
+    }
+
+    /**
      * Adds callbacks to {@link #isFiltered(ContextInterface, String, String, CharSequence, byte[], BufferAsciiStrings, StringFilterGroup, FilterContentType, int)}
      * if any of the groups are found.
      */

@@ -26,9 +26,24 @@
 | Google Photos | `com.google.android.apps.photos` | — |
 | Instagram | `com.instagram.android` | — |
 | Threads | `com.instagram.barcelona` | — |
+| Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
+| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
 
 > [!TIP]
-> Patches and fingerprint tests are verified against the versions above. Other versions generally work, but Reddit's full feature set is only enabled on `2026.39.1` (older/newer Reddit versions fall back to core patches).
+> The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
+
+## Module settings
+
+**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Force stop and reopen that app after changing a switch.
+
+### X downloads and search filtering
+
+- **Filter Chinese posts** controls the home timeline and conversation replies, preserving the opened conversation's root post.
+- **Filter Chinese search results** is a separate switch for **Top**, **Latest** and **Media** searches. Both language filters detect Han characters, including traditional Chinese and Japanese kanji.
+- **Download videos and GIFs** adds media saving: open a GIF and choose **⋮ → Save**, or open a video and choose **⋮ → Download Video**. Files are saved to **`Movies/X`**; X serves GIF media as MP4.
+- Saving uses a direct network stream and Android MediaStore, so the system Download Manager is not required.
+
+In module version **2.0.158**, device checks confirmed Chinese Top-search filtering, retained English results, the reordered settings page, and complete GIF/video files saved without restoring the removed Download Manager. The Home live/Spaces banner fix was checked on 2.0.155. See [compatibility evidence](testing/facebook-twitter-compatibility.json) for test counts, input versions and validation limits.
 
 ## Patches
 
@@ -223,6 +238,17 @@
 ### Threads
 - Hide ads
 - Simplified Chinese content filter
+
+### Facebook
+- Hide sponsored feed stories and cached ads, Reels/banner ads, in-stream ads, story ads and Marketplace ads.
+- Ports the Facebook App Ads Remover 1.27 ad rules and adds 588-specific signature checks. Older rules remain; older host APKs and device behavior require separate validation.
+
+### X (Twitter)
+- Hide promoted/RTB/Jetfuel timeline items and conversation ads.
+- Filter Han-language posts while keeping the opened conversation's root post. A separate search-results patch controls Top, Latest and Media searches.
+- Hide the Home Premium upgrade button, live/Spaces banner and live video carousel.
+- Save videos and GIF media through the native Save menu to `Movies/X` (GIF media is provided by X as MP4). Downloads write directly to MediaStore and do not require the system Download Manager.
+- Data filtering follows the XHideAds source; host methods resolve through NexAlloy fingerprints and share one set of hooks.
 
 ## Building
 

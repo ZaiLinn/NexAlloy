@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.os.VibrationEffect
 import android.os.Vibrator
 import android.preference.CheckBoxPreference
 import android.preference.Preference
@@ -18,6 +19,7 @@ import android.view.View
 import android.widget.Button
 import io.github.libxposed.service.XposedService
 import io.github.nexalloy.morphe.reddit.REDDIT_PACKAGE
+import io.github.nexalloy.morphe.reddit.REDDIT_PORT_VERSION
 import io.github.nexalloy.morphe.reddit.redditPatchesForVersion
 import io.github.nexalloy.R
 import io.github.nexalloy.appPatchConfigurations
@@ -50,7 +52,7 @@ class AppPatchSettingsActivity : Activity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == AndroidR.id.home) {
-            onBackPressed()
+            finish()
             return true
         }
         return super.onOptionsItemSelected(item)
@@ -59,12 +61,8 @@ class AppPatchSettingsActivity : Activity() {
     @Suppress("OVERRIDE_DEPRECATION")
     class AppPatchSettingsFragment : PreferenceFragment(), SettingApplication.ServiceStateListener {
 
-        @Deprecated("Deprecated in Java")
-        override fun onCreate(savedInstanceState: Bundle?) {
-            super.onCreate(savedInstanceState)
-        }
-
         private var mService: XposedService? = null
+        private var boundService: XposedService? = null
 
         override fun onStart() {
             super.onStart()
@@ -76,34 +74,66 @@ class AppPatchSettingsActivity : Activity() {
             super.onStop()
         }
 
+        override fun onDestroyView() {
+            boundService = null
+            super.onDestroyView()
+        }
+
         override fun onServiceStateChanged(service: XposedService?) {
             mService = service
+            val hostActivity = activity ?: return
             if (service == null) {
-                activity.actionBar?.title = "Binder is null"
+                boundService = null
+                hostActivity.runOnUiThread {
+                    if (!hostActivity.isFinishing && !hostActivity.isDestroyed) {
+                        hostActivity.actionBar?.title = "Binder is null"
+                    }
+                }
                 return
             }
 
-            activity.runOnUiThread {
-                // Retrieve appName from the Activity's Intent extras
+            hostActivity.runOnUiThread {
+                if (!isAdded || hostActivity.isFinishing || hostActivity.isDestroyed) {
+                    return@runOnUiThread
+                }
+                val ctx = context ?: return@runOnUiThread
                 val appName = arguments?.getString(ARGUMENT_APP_NAME)
                 val appPatchInfo = appPatchConfigurations.find { it.appName == appName }
-                if (appPatchInfo == null) throw Exception("AppPatchInfo not found, app_name: $appName")
+                if (appPatchInfo == null) {
+                    hostActivity.finish()
+                    return@runOnUiThread
+                }
+                val remotePrefs = service.getRemotePreferences(appPatchInfo.packageName)
+
+                // Preserve scroll position when returning from System App Info if the service is unchanged.
+                val existingScreen = preferenceScreen
+                if (existingScreen != null && boundService === service) {
+                    for (i in 0 until existingScreen.preferenceCount) {
+                        val pref = existingScreen.getPreference(i)
+                        if (pref is CheckBoxPreference && !pref.key.isNullOrEmpty()) {
+                            pref.isChecked = remotePrefs.getBoolean(pref.key, pref.isChecked)
+                        }
+                    }
+                    return@runOnUiThread
+                }
+                boundService = service
+
                 val targetPackage = appPatchInfo.packageName
                 val installedPackage = runCatching {
-                    context.packageManager.getPackageInfo(targetPackage, 0)
+                    ctx.packageManager.getPackageInfo(targetPackage, 0)
                 }.getOrNull()
+                val forceAllReddit = targetPackage == REDDIT_PACKAGE &&
+                    remotePrefs.getBoolean("force_all_reddit_patches", false)
                 val availablePatches = if (targetPackage == REDDIT_PACKAGE && installedPackage != null) {
-                    redditPatchesForVersion(installedPackage.versionName)
+                    redditPatchesForVersion(installedPackage.versionName, forceAllPatches = forceAllReddit)
                 } else {
                     appPatchInfo.patches
                 }
                 val defaultPatchStates = availablePatches.associate { it.name to it.use }
 
-                val screen = preferenceManager.createPreferenceScreen(context)
+                val screen = preferenceManager.createPreferenceScreen(ctx)
 
-                val remotePrefs = service.getRemotePreferences(appPatchInfo.packageName)
-
-                object : Preference(context) {
+                object : Preference(ctx) {
                     @Deprecated("Deprecated in Java")
                     override fun onBindView(view: View) {
                         super.onBindView(view)
@@ -129,10 +159,18 @@ class AppPatchSettingsActivity : Activity() {
                     screen.addPreference(this)
                 }
 
+                val installedVersion = installedPackage?.versionName
+                if (targetPackage == REDDIT_PACKAGE && installedVersion != null && installedVersion != REDDIT_PORT_VERSION) {
+                    Preference(ctx).apply {
+                        summary = "Installed version: $installedVersion (verified baseline: $REDDIT_PORT_VERSION). Incompatible hooks fail closed automatically."
+                        isEnabled = false
+                        screen.addPreference(this)
+                    }
+                }
+
                 for (patchInfo in availablePatches.sortedBy { it.name }) {
-                    if (patchInfo.name == "") continue
-                    if (patchInfo.name.startsWith("<")) continue
-                    CheckBoxPreference(context).apply {
+                    if (!patchInfo.isToggleable) continue
+                    CheckBoxPreference(ctx).apply {
                         key = patchInfo.name // Pref Key
                         title = patchInfo.name
                         summary = patchInfo.description
@@ -142,10 +180,11 @@ class AppPatchSettingsActivity : Activity() {
                             val enabled = newValue as Boolean
                             remotePrefs.edit().putBoolean(key, enabled).apply()
 
-                            val vibrator =
-                                context.getSystemService(VIBRATOR_SERVICE) as Vibrator?
-                            if (vibrator?.hasVibrator() ?: false) {
-                                vibrator.vibrate(50)
+                            val vibrator = ctx.getSystemService(Vibrator::class.java)
+                            if (vibrator?.hasVibrator() == true) {
+                                vibrator.vibrate(
+                                    VibrationEffect.createOneShot(50L, VibrationEffect.DEFAULT_AMPLITUDE)
+                                )
                             }
                             true
                         }

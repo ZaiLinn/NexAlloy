@@ -6,6 +6,7 @@ import app.morphe.extension.shared.patches.components.LithoFilterPatch.ElementBy
 import de.robv.android.xposed.XposedHelpers
 import io.github.nexalloy.Patch
 import io.github.nexalloy.PatchExecutor
+import io.github.nexalloy.ScopedHook
 import io.github.nexalloy.createProxy
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.shared.misc.litho.context.ConversionContext
@@ -70,50 +71,66 @@ internal fun sharedLithoFilterPatch(
     // Return an EmptyComponent instead of the original component if the filterState method returns true.
 
     val buttonViewModelThreadLocal = ThreadLocal<Any?>()
-    ComponentCreateFingerprint.hookMethod(scopedHook(::buttonViewModelReceiver.method) {
-        before {
-            buttonViewModelThreadLocal.set(it.args[0])
+    val emptyComponentClazz = ::emptyComponentClass.clazz
+    val protoBufferEncodeMethod = ProtobufBufferEncodeFingerprint.method.apply { isAccessible = true }
+    val protoBufferEncodeClass = ProtobufBufferEncodeFingerprint.declaredClass
+    val accessibilityIdMethod = ::AccessibilityIdMethod.method.apply { isAccessible = true }
+    val accessibilityTextMethod = ::accessibilityTextMethod.method.apply { isAccessible = true }
+    val buttonReceiverMethod = ::buttonViewModelReceiver.method
+
+    // Single combined hook on ComponentCreateFingerprint instead of two separate Xposed callbacks.
+    ComponentCreateFingerprint.hookMethod(object : ScopedHook() {
+        init {
+            hookInnerMethod(
+                buttonReceiverMethod,
+                before = { innerParam -> buttonViewModelThreadLocal.set(innerParam.args[0]) },
+                after = { _ -> }
+            )
         }
-    })
 
-    ComponentCreateFingerprint.hookMethod {
-        val emptyComponentClazz = ::emptyComponentClass.clazz
-        val protoBufferEncodeMethod = ProtobufBufferEncodeFingerprint.method
-        val protoBufferEncodeClass = ProtobufBufferEncodeFingerprint.declaredClass
-        val accessibilityIdMethod = ::AccessibilityIdMethod.method
-        val accessibilityTextMethod = ::accessibilityTextMethod.method
-        after { param ->
-            val conversion = param.args[1]
-            val element = param.args[2]
-            // Encode the host message only if a matching filter needs its bytes.
-            val elementBytes = if (protoBufferEncodeClass.isInstance(element)) {
-                ElementBytesInterface { protoBufferEncodeMethod.invoke(element) as ByteArray? }
-            } else null
-            val buttonViewModel = buttonViewModelThreadLocal.get()
+        override fun beforeHookedMethod(param: MethodHookParam) {
             buttonViewModelThreadLocal.remove()
-            val accessibilityId = buttonViewModel?.let { accessibilityIdMethod(it) as String? }
-            val accessibilityText = buttonViewModel?.let { accessibilityTextMethod(it) as String? }
+            super.beforeHookedMethod(param)
+        }
 
-            if (LithoFilterPatch.isFiltered(
-                    ConversionContext(conversion),
-                    elementBytes,
-                    accessibilityId,
-                    accessibilityText
-                )
-            ) {
-                param.result = emptyComponentClazz.new()
+        override fun afterHookedMethod(param: MethodHookParam) {
+            try {
+                if (!param.hasThrowable()) {
+                    val conversion = param.args[1]
+                    val element = param.args[2]
+                    // Encode the host message only if a matching filter needs its bytes.
+                    val elementBytes = if (protoBufferEncodeClass.isInstance(element)) {
+                        ElementBytesInterface { protoBufferEncodeMethod.invoke(element) as ByteArray? }
+                    } else null
+                    val buttonViewModel = buttonViewModelThreadLocal.get()
+                    val accessibilityId = buttonViewModel?.let { accessibilityIdMethod.invoke(it) as String? }
+                    val accessibilityText = buttonViewModel?.let { accessibilityTextMethod.invoke(it) as String? }
+
+                    if (LithoFilterPatch.isFiltered(
+                            ConversionContext(conversion),
+                            elementBytes,
+                            accessibilityId,
+                            accessibilityText
+                        )
+                    ) {
+                        param.result = emptyComponentClazz.new()
+                    }
+                }
+            } finally {
+                buttonViewModelThreadLocal.remove()
+                super.afterHookedMethod(param)
             }
         }
-    }
+    })
 
     //endregion
 
     // region Remove the items of the lists whose whole element is filtered.
 
     if (removeFilteredListItems) {
-        val decorators = CommandEventDataDecoratorsFingerprint.method
-        val dataField = ::listItemDecoratorDataField.field
-        val itemField = ::listItemDataField.field
+        val decorators = CommandEventDataDecoratorsFingerprint.method.apply { isAccessible = true }
+        val dataField = ::listItemDecoratorDataField.field.apply { isAccessible = true }
+        val itemField = ::listItemDataField.field.apply { isAccessible = true }
         commandEventDataDecorators = { context ->
             (decorators.invoke(context) as? List<*>)?.map { decorator ->
                 if (dataField.declaringClass.isInstance(decorator)) {
@@ -130,12 +147,12 @@ internal fun sharedLithoFilterPatch(
             after { LithoFilterPatch.addObservableList(it.thisObject as List<*>) }
         }
 
-        val gridBytes = ::gridElementBytesField.field
-        val itemsField = ::listSectionItemsField.field
-        val removeItem = ListSectionRemoveItemFingerprint.method
-        val isGrid = ::listSectionIsGridMethod.method
-        val layOutRows = ::listSectionLayOutRowsMethod.method
-        val updateSection = ::listSectionUpdateMethod.method
+        val gridBytes = ::gridElementBytesField.field.apply { isAccessible = true }
+        val itemsField = ::listSectionItemsField.field.apply { isAccessible = true }
+        val removeItem = ListSectionRemoveItemFingerprint.method.apply { isAccessible = true }
+        val isGrid = ::listSectionIsGridMethod.method.apply { isAccessible = true }
+        val layOutRows = ::listSectionLayOutRowsMethod.method.apply { isAccessible = true }
+        val updateSection = ::listSectionUpdateMethod.method.apply { isAccessible = true }
         val proxyKey = "lithoListSection"
         removeItem.declaringClass.declaredConstructors.forEach { constructor ->
             constructor.hookMethod {

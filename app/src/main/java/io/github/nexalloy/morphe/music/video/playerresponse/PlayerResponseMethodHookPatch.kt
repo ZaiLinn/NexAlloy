@@ -20,6 +20,7 @@ fun addPlayerResponseMethodHook(hook: Hook<*>) {
  * order from a single hook, in registration order within each group.
  */
 val PlayerResponseMethodHook = patch(
+    name = "<PlayerResponseMethodHook>",
     description = "Hooks the YouTube Music player parameter builder to expose video id, playlist id and player parameter.",
 ) {
     dependsOn(versionCheckPatch)

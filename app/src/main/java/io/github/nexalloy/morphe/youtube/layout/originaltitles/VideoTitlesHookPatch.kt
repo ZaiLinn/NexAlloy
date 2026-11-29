@@ -4,7 +4,9 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.view.View
 import android.widget.TextView
+import app.morphe.extension.youtube.patches.dearrow.DeArrowPatch
 import app.morphe.extension.youtube.patches.originaltitles.RestoreOriginalTitlesPatch
+import app.morphe.extension.youtube.settings.Settings
 import io.github.nexalloy.PatchExecutor
 import io.github.nexalloy.morphe.ResourceType
 import io.github.nexalloy.morphe.getResourceId
@@ -23,6 +25,14 @@ import io.github.nexalloy.scopedHook
 internal val videoTitlesHookPatch = patch(
     description = "Hooks the video titles, video descriptions and channel descriptions."
 ) {
+    // All title replacement & cleanup settings declare rebootApp = true and are cached in static
+    // final fields in RestoreOriginalTitlesPatch.java. Skip installing 10+ element/Litho/View hooks
+    // when neither Restore Original Titles nor DeArrow title replacement/cleanup is enabled.
+    val titlesActive = Settings.RESTORE_ORIGINAL_TITLES.get() ||
+        DeArrowPatch.DeArrowTitlesAvailability.usingDeArrowTitlesAnywhere() ||
+        Settings.DEARROW_CLEAN_UP_TITLES.get()
+    if (!titlesActive) return@patch
+
     dependsOn(
         elementProtoParserHookPatch,
         lithoSpannableStringPatch,

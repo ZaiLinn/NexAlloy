@@ -25,7 +25,9 @@ class FilePathArgumentsProvider : ArgumentsProvider {
 
         val paths = Files.walk(testInputPath).use { files ->
             files.filter { path ->
-                Files.isRegularFile(path) && path.normalize().none { it.name.startsWith(".") }
+                Files.isRegularFile(path) && path.normalize().none { it.name.startsWith(".") } &&
+                    // Split bundles (.apks/.apkm) are not parseable as single APKs.
+                    path.fileName.toString().endsWith(".apk")
             }.toList()
         }
         if (context.requiredTestClass == FingerprintsKtTest::class.java) {

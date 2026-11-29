@@ -30,6 +30,15 @@ import app.morphe.extension.youtube.shared.ShortsPlayerState;
 @SuppressWarnings("unused")
 public final class PlayerFlyoutMenuComponentsFilter extends Filter {
 
+    /**
+     * Only the components of the player flyout menu are matched, and these only exist on the watch page.
+     */
+    @Override
+    public boolean isWatchPageOnly() {
+        return true;
+    }
+
+
     private static boolean topFlyoutMenuVisible;
     public static boolean getTopFlyoutMenuVisible() {
         return topFlyoutMenuVisible;

@@ -14,6 +14,7 @@ import io.github.nexalloy.patch
  * each method after it runs.
  */
 internal val fixLikeButtonPatch = patch(
+    name = "<FixLikeButton>",
     description = "Fixes the like button animations."
 ) {
     dependsOn(VersionCheck, PlayerTypeHook)

@@ -138,6 +138,13 @@ public class PlayerOverlayButton {
     private static boolean skipFirstExceptionLog = true;
 
     /**
+     * Maximum number of pre-draw passes skipped between two searches of a container
+     * that cannot be found. At the display refresh rate this keeps the worst case
+     * delay of finding a newly appearing container in the range of a few frames.
+     */
+    private static final int SEARCH_BACKOFF_MAX_INTERVAL = 16;
+
+    /**
      * Tracks a single container view whose end margin must be kept clear of overlay buttons.
      * <p>
      * Call {@link #updateContainerRef} once when a button is first added to locate the view, then call
@@ -148,8 +155,28 @@ public class PlayerOverlayButton {
         private static final int CHAPTER_TITLE_ID = ResourceUtils.getIdentifier(
                 ResourceType.ID, "time_bar_chapter_title");
         private final String resourceName;
+        /**
+         * Resolved identifier of {@link #resourceName}. Resource ids do not change while the
+         * process runs, and resolving them by name scans the whole resource table, which is
+         * far too slow to do on every pre-draw pass while the container cannot be found
+         * (such as while the home feed scrolls with the player still alive).
+         */
+        private int resolvedId;
+        private boolean idResolved;
         private WeakReference<View> containerRef = new WeakReference<>(null);
         private int lastMarginEnd = -1;
+        /**
+         * Consecutive failed searches of the container. Each failure doubles the number of
+         * pre-draw passes skipped before the next search, up to
+         * {@link #SEARCH_BACKOFF_MAX_INTERVAL} passes.
+         */
+        private int failedSearches;
+        private int skippedSearches;
+        /**
+         * Root view of the last search. A different root means the layout context changed,
+         * and the next search runs immediately instead of waiting out the backoff.
+         */
+        private WeakReference<View> lastSearchRootRef = new WeakReference<>(null);
 
         MarginAdjustableContainer(String resourceName) {
             this.resourceName = resourceName;
@@ -158,6 +185,11 @@ public class PlayerOverlayButton {
         /**
          * Walks up the view hierarchy from {@code sourceButtonViewGroup} to find the
          * target view by resource name. No-op if already resolved or the ID is missing.
+         * <p>
+         * While the container cannot be found, such as during background playback or with
+         * the miniplayer over the home feed, the walk visits the whole window hierarchy and
+         * is not repeated on every pre-draw pass but with a bounded backoff that resets as
+         * soon as the layout context changes.
          */
         void updateContainerRef(View sourceButtonView) {
             View currentContainerView = containerRef.get();
@@ -165,15 +197,39 @@ public class PlayerOverlayButton {
                 return;
             }
 
-            lastMarginEnd = -1;
+            if (currentContainerView != null) {
+                // The container was found before but is no longer attached. The next search
+                // must run, and the margin must be applied again when a new one appears.
+                lastMarginEnd = -1;
+                failedSearches = 0;
+                skippedSearches = 0;
+            }
 
-            final int id = ResourceUtils.getIdentifier(ResourceType.ID, resourceName);
+            final View searchRoot = sourceButtonView.getRootView();
+            if (lastSearchRootRef.get() != searchRoot) {
+                lastSearchRootRef = new WeakReference<>(searchRoot);
+                failedSearches = 0;
+                skippedSearches = 0;
+            }
+
+            if (failedSearches > 0
+                    && ++skippedSearches < Math.min(1 << failedSearches, SEARCH_BACKOFF_MAX_INTERVAL)) {
+                return;
+            }
+            skippedSearches = 0;
+
+            if (!idResolved) {
+                idResolved = true;
+                resolvedId = ResourceUtils.getIdentifier(ResourceType.ID, resourceName);
+            }
+            final int id = resolvedId;
             if (id != 0) {
                 View lateParent = sourceButtonView;
                 while (true) {
                     View found = lateParent.findViewById(id);
                     if (found != null) {
                         containerRef = new WeakReference<>(found);
+                        failedSearches = 0;
                         return;
                     }
                     if (lateParent.getParent() instanceof ViewGroup vg) {
@@ -183,6 +239,8 @@ public class PlayerOverlayButton {
                     }
                 }
             }
+
+            failedSearches = Math.min(failedSearches + 1, SEARCH_BACKOFF_MAX_INTERVAL);
 
             // Useful to prevent initial null error in updateContainerRef() method
             if (skipFirstExceptionLog) {

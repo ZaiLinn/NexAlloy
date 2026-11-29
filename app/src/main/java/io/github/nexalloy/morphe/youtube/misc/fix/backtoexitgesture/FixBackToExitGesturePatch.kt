@@ -29,6 +29,7 @@ import io.github.nexalloy.scopedHook
  *   back gesture patch.
  */
 internal val fixBackToExitGesturePatch = patch(
+    name = "<FixBackToExitGesture>",
     description = "Fixes the swipe back to exit gesture."
 ) {
     dependsOn(VersionCheck, PlayerTypeHook, backGesturePatch)

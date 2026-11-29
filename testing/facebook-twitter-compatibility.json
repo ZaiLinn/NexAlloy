@@ -1,0 +1,317 @@
+{
+  "date": "2026-11-29",
+  "project": "/Users/carlos/Documents/Code/NexAlloy",
+  "inputs": {
+    "facebook_module_1.27": {
+      "path": "app/binaries/Facebook App Ads Remover_1.27.apk",
+      "sha256": "c45a0e22fc49c28ffd90e669b8855bc1dec6d69681f582a4272f929627f545c2",
+      "rea_evidence_id": "ev_1ff52434ca2188d0e8c49815096de5266e817b00589b625c1e68fc3cb41eac28"
+    },
+    "facebook_588.0.0.42.55_base": {
+      "container": "app/binaries/Facebook_588.0.0.42.55.apks",
+      "entry": "base.apk",
+      "sha256": "3cb5c2841e3f8ec384713073aeb15190ef7a7eb162f4450bd1412cd76570c629"
+    },
+    "x_12.46.1-prod.01_base": {
+      "container": "app/binaries/X_12.46.1-prod.01.apks",
+      "entry": "base.apk",
+      "sha256": "577d5882907950b6f572349267ca91abf2e3d4050b44f475c402668d42e27721",
+      "port_reference": "/Users/carlos/Documents/Code/AAA杂物/XHideAds"
+    }
+  },
+  "verification": {
+    "static_tools": [
+      "REA/JADX for Facebook module",
+      "dexlib2 instruction inventory",
+      "NexAlloy DexKit direct finders"
+    ],
+    "tests": [
+      {
+        "name": "io.github.nexalloy.PatchPlanAndRegistryTest",
+        "tests": "6",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "io.github.nexalloy.morphe.facebook.ad.Facebook588FingerprintTest",
+        "tests": "1",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "io.github.nexalloy.morphe.facebook.ad.FacebookAdFilterTest",
+        "tests": "5",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "io.github.nexalloy.morphe.facebook.ad.MarketplaceRequestTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "io.github.nexalloy.morphe.twitter.X12461FingerprintTest",
+        "tests": "2",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "io.github.nexalloy.morphe.twitter.timeline.XTimelineFilterTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "matched_methods": {
+      "feedRequests": [
+        "LX/01sv;->BdG(LX/01uZ;LX/07UC;)V",
+        "LX/02QK;->A0C(LX/02QK;Lcom/facebook/auth/usersession/FbUserSession;LX/01uZ;LX/041s;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;Z)V"
+      ],
+      "sponsoredPool": [
+        "LX/02IK;->A1B(LX/03WG;Lkotlin/jvm/functions/Function1;)Lcom/facebook/graphql/model/GraphQLFeedUnitEdge;",
+        "LX/05x2;->A0J(LX/06Eq;)V",
+        "LX/06Oo;->A0a(Lcom/facebook/auth/usersession/FbUserSession;LX/06Eq;LX/02HA;)V",
+        "LX/06Oo;->A0U(Lcom/facebook/auth/usersession/FbUserSession;LX/03Qm;LX/03Qo;LX/03WG;Ljava/util/List;Ljava/util/List;IZ)LX/06Eq;",
+        "LX/06Oo;->A0W(LX/03Qo;LX/03WG;Ljava/util/List;I)LX/06Eq;"
+      ],
+      "multiAdRenderers": [
+        "LX/0R9N;->render(LX/02E7;)LX/01I1;",
+        "LX/0SKy;->F62(Lkotlin/jvm/functions/Function0;)LX/01I1;"
+      ],
+      "feedCacheFilters": [
+        "LX/0NF3;->BrX(Lcom/facebook/auth/usersession/FbUserSession;LX/029H;Lcom/google/common/collect/ImmutableList;I)LX/02Ys;",
+        "LX/0NF4;->BrX(Lcom/facebook/auth/usersession/FbUserSession;LX/029H;Lcom/google/common/collect/ImmutableList;I)LX/02Ys;"
+      ],
+      "reelsDispatchers": [
+        "LX/094p;->A0E(Lcom/facebook/auth/usersession/FbUserSession;LX/094a;I)V",
+        "LX/094p;->A0D(Lcom/facebook/auth/usersession/FbUserSession;LX/094a;)V",
+        "LX/09Lm;->A01(Lcom/facebook/auth/usersession/FbUserSession;LX/09w7;Lcom/google/common/collect/ImmutableMap$Builder;Lcom/google/common/collect/ImmutableMap;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;I)V"
+      ],
+      "reelsBannerRenderers": [
+        "LX/0QS7;->A1B(LX/01Of;)LX/01I1;"
+      ],
+      "videoAdFetchers": [
+        "LX/0QRU;->A04(LX/0Rg4;LX/04I3;LX/0TRW;LX/094a;Ljava/lang/Boolean;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIJZZZZ)V",
+        "LX/0QWg;->A06(Lcom/facebook/auth/usersession/FbUserSession;LX/04I3;LX/05m5;IZZ)V",
+        "LX/0QWO;->A0A(Lcom/facebook/auth/usersession/FbUserSession;LX/04I3;LX/04I3;LX/0QWO;)V"
+      ],
+      "storyAdParsers": [
+        "LX/0BOQ;->A00(LX/0BOJ;LX/0DSl;LX/0BOP;Lcom/facebook/auth/usersession/FbUserSession;Lcom/facebook/graphql/model/GraphQLStory;LX/0BOQ;)LX/0BA1;"
+      ],
+      "marketplaceRequests": [
+        "LX/084b;->sendRequest(Ljava/lang/String;Ljava/lang/String;DLcom/facebook/react/bridge/ReadableArray;Lcom/facebook/react/bridge/ReadableMap;Ljava/lang/String;ZDZ)V"
+      ],
+      "marketplaceRenderers": [
+        "LX/0RDL;->render(LX/02E7;)LX/01I1;",
+        "LX/0RJP;->A1B(LX/01Of;)LX/01I1;",
+        "LX/0RLC;->A1B(LX/01Of;)LX/01I1;"
+      ],
+      "XScopeEnumInitFingerprint": [
+        "Lcom/x/models/timelines/u;-><clinit>()V"
+      ],
+      "XRawPostToStringFingerprint": [
+        "Lcom/x/models/timelines/items/k1;->toString()Ljava/lang/String;"
+      ],
+      "XPromotedMetadataToStringFingerprint": [
+        "Lcom/x/models/ef;->toString()Ljava/lang/String;"
+      ],
+      "XTimelineModuleToStringFingerprint": [
+        "Lcom/x/models/timelines/items/a1;->toString()Ljava/lang/String;"
+      ],
+      "XModuleItemToStringFingerprint": [
+        "Lcom/x/models/timelines/items/e1;->toString()Ljava/lang/String;"
+      ],
+      "XHomeBatchFingerprint": [
+        "Lcom/x/urt/w0;->Z(Ljava/util/List;)Ljava/util/List;"
+      ],
+      "XCommentStateConstructorFingerprint": [
+        "Lcom/x/urt/x3;-><init>(Lcom/x/models/timelines/u;Lkotlinx/collections/immutable/c;Lcom/x/urt/w3;ZZ)V"
+      ],
+      "XUpgradeProducerFingerprint": [
+        "Lcom/x/home/tabbed/s;->q(Lkotlin/coroutines/jvm/internal/ContinuationImpl;)Ljava/lang/Object;"
+      ],
+      "XFeatureSwitchesGetBooleanFingerprint": [
+        "Lcom/x/featureswitches/FeatureSwitchesRepositoryImpl;->getBoolean(Ljava/lang/String;Z)Z"
+      ],
+      "XFeatureSwitchesPeekBooleanFingerprint": [
+        "Lcom/x/featureswitches/FeatureSwitchesRepositoryImpl;->peekBoolean(Ljava/lang/String;Z)Z"
+      ],
+      "XBroadcastPillFingerprint": [
+        "Lcom/x/spaces/ui/home/o;->h(Lcom/x/spaces/model/a;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V"
+      ],
+      "XHomeLiveBannerFingerprint": [
+        "Lcom/x/spaces/ui/home/o;->j(Lkotlinx/coroutines/flow/c3;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V"
+      ]
+    },
+    "additional_bindings": {
+      "facebook_feed_runnable": "LX/02fk;->run()V",
+      "x_conversation_boundary": "Lcom/x/postdetail/r;->W(Lcom/x/urt/x3;)Lcom/x/urt/x3;"
+    },
+    "x_flag_consumers": [
+      "Lcom/x/urt/k;->invoke()Ljava/lang/Object;",
+      "Lcom/x/sports/highlights/b;->invoke()Ljava/lang/Object;",
+      "Lcom/x/urt/items/post/h6;-><init>(Lcom/x/navigation/sp;Lcom/x/models/timelines/items/k1;Lcom/x/repositories/urt/p2;Lcom/x/urt/e2;Lcom/x/scribing/n;ZZLcom/x/inlineactionbar/f2;ILcom/x/media/playback/scribing/z;Lcom/x/models/eh;Lcom/x/common/api/o;Lcom/x/inlineactionbar/f1;Lcom/x/urt/items/post/media/w0;Lcom/x/urt/items/post/communitynote/l;Lcom/x/urt/items/post/options/e;Lcom/x/urt/items/post/r5;Lcom/x/urt/items/post/notepost/c;Lcom/x/cards/api/q;Lcom/x/urt/items/post/interstitial/d;Lcom/x/scribing/z0;Lcom/x/media/playback/scribing/z0;Lcom/x/navigation/f5;Lcom/x/share/impl/j0;Lcom/x/common/api/d;Lcom/x/inappnotification/api/j;Lcom/x/repositories/post/actions/m0;Lcom/x/repositories/post/actions/i;Lcom/x/urt/items/post/d2;Lkotlinx/coroutines/i0;Lcom/x/network/w;Lcom/x/media/download/f;Lcom/x/media/imageloader/k;Lkotlin/coroutines/CoroutineContext;Lcom/x/urt/items/jetfuel/d;Lcom/x/media/playback/preloadmanager/a;Lcom/x/calling/common/sensor/c;Lcom/x/calling/common/sensor/c;Lcom/x/urt/items/post/grok/l0;Lcom/x/urt/items/post/translate/grok/b;Lcom/x/webview/d2;Lcom/x/settings/accessibility/navigation/k;Lcom/x/urt/browsersession/c;Lcom/x/urt/items/post/w0;Lcom/x/promoted/h;Lcom/x/promoted/p;Lcom/x/clock/c;Lcom/x/navigation/x;Lcom/x/urt/items/post/media/d0;Lcom/x/urt/items/post/media/l0;Lcom/x/urt/items/post/media/z;Lcom/x/urt/items/post/contentdisclosure/c;Lcom/x/urt/items/post/madeonx/n;Lcom/x/urt/items/post/contentdisclosure/b;Lcom/x/urt/items/post/grok/t;Lcom/x/android/utils/j2;Lcom/x/urt/items/post/grok/c0;Lcom/x/urt/items/post/expand/b;Lcom/x/urt/items/post/grok/x0;Lcom/x/cashtag/z3;Lcom/x/repositories/profile/b0;Lcom/x/profile/d;Lcom/x/promoted/b;Lcom/x/spaces/e0;Lcom/x/spaces/featureswitch/a;Lcom/x/featureswitches/FeatureSwitchesRepository;Lcom/x/urt/items/post/swipe/o;Lcom/x/urt/videoclip/g;Lcom/x/urt/videopermalink/a;Lcom/x/urt/features/d;Lcom/x/quickpromote/d1;Landroid/content/Context;Lcom/x/subscriptions/w;Lcom/x/premium/upsell/w;Lcom/x/offline/video/internal/w;Lcom/x/offline/video/internal/m0;Lcom/x/core/media/repo/f;Lcom/x/xinfra/headers/e;Lcom/x/android/utils/u1;Lcom/x/app/lifecycle/a;)V",
+      "Lcom/x/urt/w0;-><init>(Lcom/x/navigation/sp;Lcom/arkivanov/decompose/e;Lcom/x/repositories/urt/p2;Lcom/x/urt/e2;Lcom/x/urt/refresh/m;Lcom/x/urt/paging/a;Lcom/x/urt/r1;Landroidx/compose/foundation/layout/x0;Lkotlin/jvm/functions/Function0;Lcom/x/urt/linger/a;Lcom/x/urt/q1;Lcom/x/urt/z1;ZLcom/x/urt/h;Lcom/x/urt/paging/bottom/f;Lcom/x/urt/paging/top/e;Lcom/x/urt/instructions/j;Lcom/x/urt/features/g;Lcom/x/debug/api/k;Lcom/x/inappnotification/impl/a;Lkotlinx/coroutines/d0;Lkotlin/coroutines/CoroutineContext;Lcom/x/media/playback/mediaprefetcher/f;Lcom/x/media/playback/preloadmanager/u;Lcom/x/performance/h;Lcom/x/core/media/repo/f;Lcom/x/media/playback/b;Lcom/x/media/playback/carousel/d;Lcom/x/urt/linger/q;Lcom/x/urt/scribing/h0;Lcom/x/urt/features/n;Lcom/x/urt/features/i;Lcom/x/urt/items/post/media/d0;Lcom/x/featureswitches/FeatureSwitchesRepository;Lcom/x/urt/features/h;Lcom/x/urt/features/c;Lcom/x/models/eh;Lcom/x/scribing/analytics/d;Lcom/x/scribing/analytics/pagination/q;Lcom/x/scribing/z0;Lcom/x/common/api/d;Lcom/x/app/lifecycle/a;Lcom/x/app/lifecycle/b;Lcom/x/repositories/post/actions/m0;Lcom/x/repositories/post/u;Lcom/x/spaces/e0;Lcom/x/urt/linger/u0;Lcom/x/urt/linger/b;Lcom/x/perftown/n0;Lcom/x/clock/c;Lcom/x/urt/features/p;Lcom/x/urt/features/r;Lcom/x/urt/scribing/o0;Lcom/x/urt/items/post/expand/b;)V"
+    ],
+    "device_test": "X Home live header: observed present on 2.0.154, absent without blank space on 2.0.155; Facebook runtime behavior not verified by this task.",
+    "legacy_facebook": "1.27 anchor rules retained; unprovided older host APKs not tested",
+    "limitations": [
+      "No live server-experiment coverage.",
+      "X REA full-package inspection exceeded its 2 GiB heap; exact supplied APK was inspected with dexlib2 and DexKit instead."
+    ],
+    "initial_test_module_version": "2.0.154",
+    "live_banner_followup": {
+      "module_version": "2.0.155",
+      "host_version": "12.46.1-prod.01",
+      "tests": [
+        {
+          "name": "io.github.nexalloy.morphe.twitter.X12461FingerprintTest",
+          "tests": "2",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        },
+        {
+          "name": "io.github.nexalloy.morphe.twitter.timeline.XTimelineFilterTest",
+          "tests": "4",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        }
+      ],
+      "cause": "The observed Home live/Spaces pill is independent of x_android_timeline_video_carousel_enabled.",
+      "fix": "Skip the complete Home live bar composable selected through BroadcastPillPressScale and its signature; retain existing feature-switch hooks.",
+      "before": {
+        "rea_evidence_id": "ev_17c093c71f0c99699f370a590225510b5d2e97e90413a6f0246a201a3886dc32",
+        "image": "/private/tmp/twitter-live-before/screen.png"
+      },
+      "after": {
+        "rea_evidence_id": "ev_4162863d44ca42ef9278b517d41893782aef98286a7f506ec5b2c9f1f5f0d4ef",
+        "image": "/private/tmp/twitter-live-after155/screen.png"
+      },
+      "hook_log": "NexAlloy X: suppressed Home live/Spaces banner",
+      "settings_changed": false,
+      "gif_download": "Not implemented in NexAlloy; donor VideoDownloadHook uses 12.37.2-specific media/player bindings."
+    },
+    "follow_up_2.0.158": {
+      "tests": [
+        {
+          "name": "io.github.nexalloy.morphe.twitter.downloads.MediaSourceTest",
+          "tests": "8",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        },
+        {
+          "name": "io.github.nexalloy.PatchPlanAndRegistryTest",
+          "tests": "6",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        },
+        {
+          "name": "io.github.nexalloy.morphe.twitter.downloads.XMediaDownloadFingerprintTest",
+          "tests": "1",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        },
+        {
+          "name": "io.github.nexalloy.morphe.twitter.timeline.XTimelineFilterTest",
+          "tests": "5",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        },
+        {
+          "name": "io.github.nexalloy.morphe.twitter.X12461FingerprintTest",
+          "tests": "2",
+          "failures": "0",
+          "errors": "0",
+          "skipped": "0"
+        }
+      ],
+      "total_tests": 22,
+      "build_log": "/private/tmp/x-media-analysis/search-build.log",
+      "shared_components": [
+        "existing timeline hooks and model reconstruction",
+        "shared Utils background executor and toast helpers",
+        "existing per-app patch selection"
+      ]
+    }
+  },
+  "artifact": {
+    "path": "app/build/outputs/apk/release/app-release.apk",
+    "version": "2.0.158",
+    "sha256": "90d9ec8444a1900c17dd62bfec1405418fb8f420898c707755b6cef4de3b5d6f",
+    "signature_verification": "apksigner verify passed",
+    "installed_on_device": true
+  },
+  "previous_artifact_2.0.154": {
+    "sha256": "c334e2c14bb85189abeb366d820a1ae0ed943d591d6d6db3d6619adc2d323e07",
+    "signature_verification": "apksigner verify: v2 signature verified, one signer",
+    "packaged_scopes_verified": [
+      "com.facebook.katana",
+      "com.twitter.android"
+    ],
+    "r8_fingerprint_identities_verified": true
+  },
+  "previous_artifact_2.0.155": {
+    "path": "Historical build; release output now contains 2.0.158",
+    "version": "2.0.155",
+    "sha256": "5ada823890e16df22cd8fd8a2146280b2e245bdc757790f69dd31056d14e3892",
+    "signature_verification": "apksigner verify passed",
+    "installed_on_device": true
+  },
+  "device_follow_up_2.0.158": {
+    "serial": "111680cd",
+    "host": "X 12.46.1-prod.01",
+    "process_id": 32444,
+    "settings": {
+      "patch_selection_first": true,
+      "explanatory_preferences_below": true,
+      "main_screen": "/private/tmp/x-settings158/screen.png",
+      "x_patch_screen": "/private/tmp/x-patches158/screen.png",
+      "search_toggle": "Filter Chinese search results",
+      "existing_toggles_preserved": true
+    },
+    "search": {
+      "query": "ChatGPT lang:zh",
+      "before": "/private/tmp/x-search-zh-before158/screen.png",
+      "after": "/private/tmp/x-search-zh-after158/screen.png",
+      "observed": "Chinese Top search posts visible on 2.0.156; absent on 2.0.158. Logs confirm SEARCH_TOP batch reached and filtered. Latest/Media tabs also opened with no visible Han posts.",
+      "english_results_preserved": "/private/tmp/x-search-english158/screen.png",
+      "scope_policy": "SEARCH_TOP, SEARCH_LATEST, SEARCH_MEDIA only; independently controlled from home/conversation",
+      "limitations": "Live network results are not a fixed replay; Latest/Media observations alone do not establish their server result count. Scope policy and switch independence covered in unit tests."
+    },
+    "downloads": {
+      "backend": "Direct HTTPS stream to MediaStore, no DownloadManager provider",
+      "gif": {
+        "post": "https://x.com/6yrus/status/2126741170684604633",
+        "menu": "/private/tmp/x-gif-menu158/screen.png",
+        "device_file": "/sdcard/Movies/X/X_media_1795922769723.mp4",
+        "bytes": 137966,
+        "duration_seconds": 2.7,
+        "format": "MP4/AVC",
+        "integrity": "ftyp/moov/mdat boxes exactly cover file; MediaStore publish succeeded; saved GIF logged"
+      },
+      "video": {
+        "sample": "Mr Tactical, When you use ChatGPT in instant mode...",
+        "menu": "/private/tmp/x-video-menu158/screen.png",
+        "device_file": "/sdcard/Movies/X/X_media_1795922822967.mp4",
+        "bytes": 18527422,
+        "duration_seconds": 105.58113378684807,
+        "format": "MP4/AVC",
+        "integrity": "ftyp/moov/mdat/free boxes exactly cover file; MediaStore publish succeeded; saved video logged"
+      },
+      "system_download_manager": "User reports removed; previous DownloadManager implementation failed with missing downloads provider. New backend succeeded without restoring it."
+    }
+  }
+}
