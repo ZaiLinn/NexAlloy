@@ -35,19 +35,6 @@
 > [!TIP]
 > The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
 
-## Module settings
-
-**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Force stop and reopen that app after changing a switch.
-
-### X downloads and search filtering
-
-- **Filter Chinese posts** controls the home timeline and conversation replies, preserving the opened conversation's root post.
-- **Filter Chinese search results** is a separate switch for **Top**, **Latest** and **Media** searches. Both language filters detect Han characters, including traditional Chinese and Japanese kanji.
-- **Download videos and GIFs** adds media saving: open a GIF and choose **⋮ → Save**, or open a video and choose **⋮ → Download Video**. Files are saved to **`Movies/X`**; X serves GIF media as MP4.
-- Saving uses a direct network stream and Android MediaStore, so the system Download Manager is not required.
-
-In module version **2.0.158**, device checks confirmed Chinese Top-search filtering, retained English results, the reordered settings page, and complete GIF/video files saved without restoring the removed Download Manager. The Home live/Spaces banner fix was checked on 2.0.155. See [compatibility evidence](testing/facebook-twitter-compatibility.json) for test counts, input versions and validation limits.
-
 ## Patches
 
 ### YouTube
