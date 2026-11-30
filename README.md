@@ -24,13 +24,13 @@
 | YouTube Music | `com.google.android.apps.youtube.music` | 9.46.51 |
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
-| Instagram | `com.instagram.android` | 457.0.0.55.73 (media downloads) |
+| Instagram | `com.instagram.android` | 457.0.0.55.73 |
 | Threads | `com.instagram.barcelona` | — |
-| Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
+| Facebook | `com.facebook.katana` | 588.0.0.42.55 |
 | Reader for SCP Wiki | `ca.vsong.scpreader` | — |
-| Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
-| Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
-| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
+| Twitch | `tv.twitch.android.app` | 32.2.0 |
+| Tumblr | `com.tumblr` | 47.3.0.110 |
+| X | `com.twitter.android` | 12.46.1-prod.01 |
 
 > [!TIP]
 > The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
