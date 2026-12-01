@@ -24,17 +24,31 @@
 | YouTube Music | `com.google.android.apps.youtube.music` | 9.46.51 |
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
-| Instagram | `com.instagram.android` | 457.0.0.55.73 |
+| Gmail | `com.google.android.gm` | 2026.11.09.1019722178.Release (fingerprint/unit tests) |
+| Instagram | `com.instagram.android` | 457.0.0.55.73 (media downloads) |
 | Threads | `com.instagram.barcelona` | — |
-| Facebook | `com.facebook.katana` | 588.0.0.42.55 |
+| Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
 | Reader for SCP Wiki | `ca.vsong.scpreader` | — |
-| Twitch | `tv.twitch.android.app` | 32.2.0 |
-| Tumblr | `com.tumblr` | 47.3.0.110 |
-| X | `com.twitter.android` | 12.46.1-prod.01 |
-| Pixiv | `jp.pxv.android` | 6.205.0 |
+| Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
+| Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
+| Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
+| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
 
 > [!TIP]
 > The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
+
+## Module settings
+
+**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Force stop and reopen that app after changing a switch.
+
+### X downloads and search filtering
+
+- **Filter Chinese posts** controls the home timeline and conversation replies, preserving the opened conversation's root post.
+- **Filter Chinese search results** is a separate switch for **Top**, **Latest** and **Media** searches. Both language filters detect Han characters, including traditional Chinese and Japanese kanji.
+- **Download videos and GIFs** adds media saving: open a GIF and choose **⋮ → Save**, or open a video and choose **⋮ → Download Video**. Files are saved to **`Movies/X`**; X serves GIF media as MP4.
+- Saving uses a direct network stream and Android MediaStore, so the system Download Manager is not required.
+
+In module version **2.0.158**, device checks confirmed Chinese Top-search filtering, retained English results, the reordered settings page, and complete GIF/video files saved without restoring the removed Download Manager. The Home live/Spaces banner fix was checked on 2.0.155. See [compatibility evidence](testing/facebook-twitter-compatibility.json) for test counts, input versions and validation limits.
 
 ## Patches
 
@@ -223,6 +237,10 @@
 - Spoof Pixel XL (unlock device-specific features)
 - Enable DCIM folders backup control
 
+### Gmail
+- **Hide ads** disables server ad fetches and suppresses locally cached Promotions ad teasers.
+- **Avoid oversized telemetry batches** switches Clearcut telemetry delivery to Gmail's native per-event IPC path so accumulated batches do not hit `TransactionTooLargeException`.
+
 ### Instagram
 - Hide ads
 - Download the active feed photo, carousel slide or video through the post menu (**Download media**, Instagram 457.0.0.55.73).
@@ -236,6 +254,13 @@
 ### Tumblr
 - **Hide ads** filters sponsored and Blaze posts, native ad placements, ad mediation items and sponsored timeline banners, removes nullable timeline interstitial slots, suppresses ad-free/Premium bottom prompts, and hides the TumblrMart/Premium toolbar icons.
 - Uses the existing NexAlloy patch toggles and model fingerprint resolution; pagination and unknown timeline items are preserved.
+
+### Pinterest
+- **Hide feed and search ads** removes promoted Pin rows while keeping row IDs, deduplication indexes and pagination aligned.
+- **Download videos and original images** upgrades the native **Download image** action to save an available original to `Pictures/Pinterest`, and adds video downloads (highest-resolution progressive MP4) to `Movies/Pinterest`. Known resized CDN image signatures resolve to `/originals/`; an unresolved or failed original does not silently save a thumbnail. The native Save/board action stays separate.
+- **Fix network failure callback** completes failed pre-header Cronet requests with their original `CronetException` instead of throwing a `NullPointerException` on a missing `UrlResponseInfo`.
+- Adapted for 14.45.0 with static and unit coverage; device verification is pending. Originals are resolved from loaded image URLs and require a valid CDN image response. HLS-only videos and carousel/story child media are not supported by these actions.
+- Pinterest is included in LSPosed's recommended scope; reinstall the module and reopen LSPosed to refresh the list.
 
 ### Threads
 - Hide ads
@@ -256,16 +281,12 @@
 - Save videos and GIF media through the native Save menu to `Movies/X` (GIF media is provided by X as MP4). Downloads write directly to MediaStore and do not require the system Download Manager.
 - Data filtering follows the XHideAds source; host methods resolve through NexAlloy fingerprints and share one set of hooks.
 
-### Pixiv
-- **Hide ads** disables the obfuscated `!isPremium` ad gate so feed rectangle, manga/novel grid, related-works self-serve, bottom overlay banner and AppLovin interstitial ads stop loading, and keeps the bottom bar flush at the screen bottom.
-- The gate is located through the user-state class's persisted keys and disambiguated by its AppLovin-calling consumer, so the fingerprint survives app obfuscation changes. Adapted for 6.205.0.
-
 ## Source layout
 
 Application patches live under `app/src/main/java/io/github/nexalloy/`:
 
 - `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
-- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`), Pixiv (`pixiv/`) and Google Photos (`googlephotos/`).
+- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
 - `AppPatchInfo.kt` registers each app's patch list. Tests mirror the application package directories under `app/src/test/java/io/github/nexalloy/`.
 
 ## Building

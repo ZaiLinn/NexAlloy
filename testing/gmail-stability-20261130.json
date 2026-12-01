@@ -1,0 +1,351 @@
+{
+  "date": "2026-11-30",
+  "app": {
+    "package": "com.google.android.gm",
+    "version_name": "2026.11.09.1019722178.Release",
+    "version_code": "66177385",
+    "apk_sha256": "0e67a9fdae19e252e286aadff7cec7488cd07ad9c919fcd460d38f4e556d29cc",
+    "source": "Supplied Gmail APKS base.apk; signatures and split authenticity not verified by REA."
+  },
+  "runtime_before": {
+    "log": "app/build/reports/device-startup/20261130-130241/com.google.android.gm/app.log",
+    "observed_exception": "android.os.TransactionTooLargeException: data parcel size 1114528 bytes",
+    "call_chain": [
+      "plr.u",
+      "adey.c",
+      "adey.b",
+      "adew.c",
+      "adeq.r",
+      "pls.onTransact"
+    ],
+    "additional_reproduction": "Parent reproduced the exception twice in app/build/reports/device-startup/20261130-131401/com.google.android.gm/app.log"
+  },
+  "repair": {
+    "patch": "GmailFixTelemetryBatching",
+    "fingerprint": "gmailTelemetryBatchingEnabled",
+    "exact_method": "Lcswa;->f(Landroid/content/Context;)Z",
+    "flag_key": "45871118",
+    "action": "Return false from only the exact Clearcut batch-enabled accessor. The native per-event branch in Laden;->b(Ladhc;)V sends request 1 with its original callback and status/error handling.",
+    "default_in_apk": false,
+    "retained": [
+      "Every original per-event log delivery operation and callback",
+      "Mail sync/send/receive operations",
+      "Native handling of delivery failures",
+      "Native diagnostic thresholds and other flag providers"
+    ],
+    "tradeoff": "More Binder transactions than batching.",
+    "limits": [
+      "Fixes aggregation of multiple events into an oversized batch; a single oversized event can still fail in the native per-event path.",
+      "Static caller coverage does not exclude reflection/dynamic calls.",
+      "No instrumentation, app launch, installation or Gradle test execution was performed by this child agent. Parent owns integration and runtime validation."
+    ]
+  },
+  "tests": {
+    "command": "GMAIL_TEST_APK=/private/tmp/gmail-stability/base.apk ./gradlew --offline --no-daemon :app:testDebugUnitTest --tests 'io.github.nexalloy.revanced.gmail.*'",
+    "status": "not_run_by_child"
+  },
+  "evidence": [
+    {
+      "purpose": "oversized batching sender",
+      "evidence_id": "ev_f2c93450660fc5c57f7edd4e5527bd66ae7410a21b51728d023aecaf5bd2fb5c",
+      "operation": "inspect_android_method",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.adey",
+        "method": {
+          "name": "c",
+          "reported_signature": "c(adep, java.lang.String): void",
+          "overload_index": 0,
+          "is_constructor": false,
+          "dex_descriptor": "(Ladep;Ljava/lang/String;)V"
+        },
+        "overload_count": 1,
+        "representation": "java",
+        "body_status": "available",
+        "fell_back": false,
+        "markers": [],
+        "source": {
+          "status": "complete",
+          "text": "    /* JADX WARN: Type inference failed for: r10v0, types: [java.lang.Object, java.util.Queue] */\n    /* JADX WARN: Type inference failed for: r13v0, types: [java.lang.Object, java.util.Queue] */\n    /* JADX WARN: Type inference failed for: r8v1, types: [java.lang.Object, java.util.Queue] */\n    public final void c(adep adepVar, String str) {\n        Lock lock = this.d.readLock();\n        lock.lock();\n        while (true) {\n            try {\n                adeu adeuVar = this.a;\n                Context context = adepVar.d;\n                ArrayList<adev> arrayList = new ArrayList();\n                long jD = csvy.a.rV().d(context);\n                synchronized (adeuVar.a) {\n                    ?? r10 = adeuVar.d;\n                    if (r10.isEmpty()) {\n                        long length = 0;\n                        while (true) {\n                            ?? r13 = adeuVar.c;\n                            if (r13.isEmpty()) {\n                                break;\n                            }\n                            length += (long) ((adev) r13.element()).a.b.length;\n                            if (!arrayList.isEmpty() && length > jD) {\n                                break;\n                            } else {\n                                arrayList.add((adev) r13.remove());\n                            }\n                        }\n                        if (arrayList.isEmpty()) {\n                            adeuVar.b();\n                        }\n                    } else {\n                        adev adevVar = (adev) r10.remove();\n                        if (r10.isEmpty()) {\n                            adevVar = new adev(adevVar.a, adevVar.b, true, true);\n                        }\n                        arrayList.add(adevVar);\n                    }\n                }\n                if (arrayList.isEmpty()) {\n                    break;\n                }\n                if (e(arrayList)) {\n                    adeu.a(context, acqp.r(((adev) arrayList.get(0)).a.a), 1034);\n                } else {\n                    adeu.a(context, str, 1026);\n                    Iterator it = arrayList.iterator();\n                    while (it.hasNext()) {\n                        adeu.a(context, acqp.r(((adev) it.next()).a.a), 1027);\n                    }\n                }\n                int size = arrayList.size();\n                chsb chsbVarE = chsg.e(size);\n                chsb chsbVarE2 = chsg.e(size);\n                chsb chsbVarE3 = chsg.e(size);\n                for (adev adevVar2 : arrayList) {\n                    chsbVarE.i(adevVar2.b);\n                    LogEventParcelable logEventParcelable = adevVar2.a;\n                    chsbVarE2.i(logEventParcelable.a);\n                    chsbVarE3.i(logEventParcelable);\n                }\n                adew adewVar = new adew(this, chsbVarE.g(), chsbVarE2.g(), e(arrayList), str, adepVar);\n                BatchedLogErrorParcelable batchedLogErrorParcelableA = ades.b().a();\n                BatchedLogEventParcelable batchedLogEventParcelable = new BatchedLogEventParcelable(chsbVarE3.g(), batchedLogErrorParcelableA);\n                try {\n                    ader aderVar = (ader) adepVar.z();\n                    Parcel parcelR = aderVar.r();\n                    plt.e(parcelR, adewVar);\n                    plt.c(parcelR, batchedLogEventParcelable);\n                    aderVar.u(9, parcelR);\n                    adewVar.f.d(adewVar.a, adewVar.e, adewVar.b, adewVar.c, adewVar.d);\n                    break;\n                } catch (Throwable th) {\n                    if (e(arrayList)) {\n                        String strR = acqp.r(((adev) arrayList.get(0)).a.a);\n                        Context context2 = adepVar.d;\n                        adeu.a(context2, strR, 1036);\n                        if (th instanceof TransactionTooLargeException) {\n                            Log.e(\"BatchingLogger\", \"Failed retry call to logBatchedEvents with TransactionTooLargeException\", th);\n                            adeu.a(context2, strR, 1037);\n                        } else if (th instanceof DeadObjectException) {\n                            adepVar.R();\n                            Log.e(\"BatchingLogger\", \"Failed retry call to logBatchedEvents with DeadObjectException\", th);\n                            adeu.a(context2, strR, 1042);\n                        } else {\n                            Log.e(\"BatchingLogger\", \"Failed retry call to logBatchedEvents\", th);\n                        }\n                    } else {\n                        Context context3 = adepVar.d;\n                        adeu.a(context3, str, 1032);\n                        StringBuilder sb = new StringBuilder(\"Failed call to logBatchedEvents\");\n                        if (arrayList.size() == 1) {\n                            sb.append(\", single event\");\n                            adeu.a(context3, str, 1043);\n                        }\n                        if (th instanceof TransactionTooLargeException) {\n                            sb.append(\", TransactionTooLargeException\");\n                            adeu.a(context3, str, 1033);\n                        } else if (th instanceof DeadObjectException) {\n                            adepVar.R();\n                            sb.append(\", DeadObjectException\");\n                            adeu.a(context3, str, 1041);\n                        }\n                        Log.e(\"BatchingLogger\", sb.toString(), th);\n                    }\n                    List list = batchedLogErrorParcelableA.a;\n                    if (list != null) {\n                        Iterator it2 = list.iterator();\n                        while (it2.hasNext()) {\n                            ades.b().c((LogErrorParcelable) it2.next());\n                        }\n                    }\n                    if (arrayList.size() > 1) {\n                        adeu adeuVar2 = this.a;\n                        synchronized (adeuVar2.a) {\n                            try {\n                                for (adev adevVar3 : arrayList) {\n                                    adeuVar2.d.add(new adev(adevVar3.a, adevVar3.b, true, false));\n                                }\n                                adeuVar2.b = true;\n                            } catch (Throwable th2) {\n                                throw th2;\n                            }\n                        }\n                    } else {\n                        adev adevVar4 = (adev) arrayList.get(0);\n                        adevVar4.b.j(c);\n                        if (!adevVar4.c || adevVar4.d) {\n                            try {\n                                adex adexVar = new adex(this, str, adepVar);\n                                ((ader) adepVar.z()).a(adexVar, ades.b().a());\n                                adexVar.f.d(adexVar.a, adexVar.e, adexVar.b, adexVar.c, adexVar.d);\n                                break;\n                            } catch (Throwable th3) {\n                                if (th3 instanceof DeadObjectException) {\n                                    adepVar.R();\n                                }\n                                Log.e(\"BatchingLogger\", \"Failed to deliver funnel logs in separate logError IPC.\", th3);\n                            }\n                        } else {\n                            continue;\n                        }\n                    }\n                }\n            } catch (Throwable th4) {\n                try {\n                    this.a.b();\n                    throw th4;\n                } catch (Throwable th5) {\n                    lock.unlock();\n                    throw th5;\n                }\n            }\n        }\n        lock.unlock();\n    }",
+          "reported_total_bytes": null
+        }
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "native per-event fallback and original callback/future route",
+      "evidence_id": "ev_a8def6b5843e09f8157448a3c490b183e660e6d4b2632b03972ba795752192f4",
+      "operation": "inspect_android_method",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.aden",
+        "method": {
+          "name": "b",
+          "reported_signature": "b(adhc): void",
+          "overload_index": 0,
+          "is_constructor": false,
+          "dex_descriptor": "(Ladhc;)V"
+        },
+        "overload_count": 1,
+        "representation": "java",
+        "body_status": "available",
+        "fell_back": false,
+        "markers": [],
+        "source": {
+          "status": "complete",
+          "text": "    /* JADX WARN: Code duplicated, block: B:58:0x0101  */\n    /* JADX WARN: Type inference failed for: r11v10, types: [java.lang.Object, java.util.Queue] */\n    /* JADX WARN: Type inference failed for: r12v8, types: [java.lang.Object, java.util.Queue] */\n    @Override // defpackage.adio\n    protected final /* synthetic */ void b(adhc adhcVar) {\n        List<cqwp> list;\n        ArrayList arrayList;\n        int i;\n        LogEventParcelable logEventParcelableB;\n        Feature[] featureArrU;\n        int size;\n        boolean z;\n        long jLongValue;\n        long jQ;\n        adep adepVar = (adep) adhcVar;\n        try {\n            adcy adcyVar = this.k;\n            adcyVar.m();\n            String str = adcyVar.j;\n            int i2 = ((cqwj) adcyVar.p.b).e;\n            if (str == null || str.isEmpty()) {\n                str = null;\n            }\n            aded adedVar = adcyVar.a.c;\n            if (str == null) {\n                arrayList = new ArrayList();\n            } else {\n                Context context = ((adet) adedVar).e;\n                if (context == null) {\n                    list = Collections.EMPTY_LIST;\n                } else {\n                    ConcurrentHashMap concurrentHashMap = adet.b;\n                    ayiq ayiqVar = (ayiq) concurrentHashMap.get(str);\n                    if (ayiqVar == null) {\n                        ayio ayioVar = adet.a;\n                        cqwq cqwqVar = cqwq.a;\n                        int i3 = ayiq.d;\n                        ayil ayilVar = new ayil(ayioVar, str, cqwqVar);\n                        ayiqVar = (ayiq) concurrentHashMap.putIfAbsent(str, ayilVar);\n                        if (ayiqVar == null) {\n                            ayiqVar = ayilVar;\n                        }\n                    }\n                    list = ((cqwq) ayiqVar.b()).b;\n                }\n                ArrayList arrayList2 = new ArrayList();\n                String packageName = context != null ? context.getPackageName() : \"\";\n                for (cqwp cqwpVar : list) {\n                    if (cqwpVar.g.size() <= 0 || cqwpVar.g.contains(packageName)) {\n                        if ((cqwpVar.b & 1) == 0 || (i = cqwpVar.c) == 0 || i == i2) {\n                            arrayList2.add(cqwpVar);\n                        }\n                    }\n                }\n                arrayList = arrayList2;\n            }\n            Iterator it = arrayList.iterator();\n            while (true) {\n                if (!it.hasNext()) {\n                    adef adefVar = this.l;\n                    if (!adefVar.a()) {\n                        n(new Status(0, \"The event was not logged due to sampling.\", null, null));\n                        ades.b().e(adcyVar.j, 1006);\n                        return;\n                    }\n                    double d = adefVar.f;\n                    if (d != 0.0d) {\n                        adcyVar.h(d);\n                    }\n                    try {\n                        logEventParcelableB = adcyVar.b();\n                    } catch (RuntimeException e) {\n                        Log.e(\"ClearcutLoggerApiImpl\", \"Error building the LogEventParcelable.\", e);\n                        logEventParcelableB = null;\n                    }\n                    if (logEventParcelableB == null) {\n                        j(new Status(10, \"MessageProducer\", null, null));\n                        return;\n                    }\n                    Context context2 = adepVar.d;\n                    int i4 = adey.b;\n                    if (csvy.a.rV().f(context2) && (featureArrU = adepVar.u()) != null) {\n                        for (Feature feature : featureArrU) {\n                            String str2 = feature.a;\n                            Feature feature2 = adec.c;\n                            if (Objects.equals(str2, feature2.a) && feature.a() >= feature2.a()) {\n                                adey adeyVar = adeo.a;\n                                adev adevVar = new adev(logEventParcelableB, this, false, false);\n                                adeu adeuVar = adeyVar.a;\n                                Context context3 = adepVar.d;\n                                long jC = csvy.a.rV().c(context3);\n                                LogEventParcelable logEventParcelable = adevVar.a;\n                                Object obj = adeuVar.a;\n                                String strR = acqp.r(logEventParcelable.a);\n                                synchronized (obj) {\n                                    ?? r11 = adeuVar.c;\n                                    r11.add(adevVar);\n                                    size = r11.size() + adeuVar.d.size();\n                                    z = adeuVar.b;\n                                    adeuVar.b = true;\n                                }\n                                adeu.a(context3, strR, 1025);\n                                if (adevVar.a.b.length > csvy.a.rV().b(context3)) {\n                                    adeu.a(context3, strR, 1039);\n                                }\n                                if (size >= jC) {\n                                    adeu.a(context3, strR, 1040);\n                                }\n                                if (z) {\n                                    return;\n                                }\n                                adeyVar.c(adepVar, acqp.r(logEventParcelableB.a));\n                                return;\n                            }\n                        }\n                    }\n                    try {\n                        if (cswb.a.rV().c(this.a.b)) {\n                            logEventParcelableB.k = ades.b().a();\n                        }\n                        adem ademVar = new adem(this);\n                        ader aderVar = (ader) adepVar.z();\n                        Parcel parcelR = aderVar.r();\n                        int i5 = plt.a;\n                        parcelR.writeStrongBinder(ademVar);\n                        plt.c(parcelR, logEventParcelableB);\n                        aderVar.u(1, parcelR);\n                        this.a.d(ades.b().a());\n                        return;\n                    } catch (RemoteException | RuntimeException e2) {\n                        Log.e(\"ClearcutLoggerApiImpl\", \"Failed to call logEvent\", e2);\n                        Context context4 = this.a.b;\n                        ades.b().d(1009, context4);\n                        String strR2 = cswb.a.rV().a(context4) ? acqp.r(logEventParcelableB.a) : logEventParcelableB.a.f;\n                        if (e2 instanceof TransactionTooLargeException) {\n                            Log.e(\"ClearcutLoggerApiImpl\", \"Log event caused a TransactionTooLargeException\", e2);\n                            ades.b().e(strR2, 31004);\n                        } else {\n                            ades.b().e(strR2, 1003);\n                        }\n                        throw e2;\n                    }\n                }\n                cqwp cqwpVar2 = (cqwp) it.next();\n                String str3 = cqwpVar2.d;\n                Context context5 = ((adet) adedVar).e;\n                if (arnq.f(context5)) {\n                    if (adet.d == null) {\n                        if (context5 != null) {\n                            if (adet.c == null) {\n                                adet.c = Boolean.valueOf(((Context) adou.a.a(context5).a).checkCallingOrSelfPermission(\"com.google.android.providers.gsf.permission.READ_GSERVICES\") == 0);\n                            }\n                            if (adet.c.booleanValue()) {\n                                adet.d = Long.valueOf(aeme.a.b(context5.getContentResolver(), 0L));\n                            } else {\n                                adet.d = 0L;\n                            }\n                        } else {\n                            jLongValue = 0;\n                        }\n                    }\n                    jLongValue = adet.d.longValue();\n                } else {\n                    jLongValue = 0;\n                }\n                if (str3 == null || str3.isEmpty()) {\n                    jQ = acqp.q(ByteBuffer.allocate(8).putLong(jLongValue).array());\n                } else {\n                    byte[] bytes = str3.getBytes(StandardCharsets.UTF_8);\n                    ByteBuffer byteBufferAllocate = ByteBuffer.allocate(bytes.length + 8);\n                    byteBufferAllocate.put(bytes);\n                    byteBufferAllocate.putLong(jLongValue);\n                    jQ = acqp.q(byteBufferAllocate.array());\n                }\n                long j = cqwpVar2.e;\n                long j2 = cqwpVar2.f;\n                if (j >= 0 && j2 > 0) {\n                    if ((jQ >= 0 ? jQ % j2 : (((Long.MAX_VALUE % j2) + 1) + ((jQ & Long.MAX_VALUE) % j2)) % j2) >= j) {\n                        n(Status.a);\n                        return;\n                    }\n                }\n            }\n        } catch (RuntimeException e3) {\n            Log.e(\"ClearcutLoggerApiImpl\", \"derived ClearcutLogger.EventModifier \", e3);\n            j(new Status(10, \"EventModifier\", null, null));\n        }\n    }",
+          "reported_total_bytes": null
+        }
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "exact batch-enable accessor",
+      "evidence_id": "ev_32b3e06d345098ed11af20c1ed2d4a2463d91b52df625cab5943467a8457db2c",
+      "operation": "inspect_android_method",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.cswa",
+        "method": {
+          "name": "f",
+          "reported_signature": "f(android.content.Context): boolean",
+          "overload_index": 0,
+          "is_constructor": false,
+          "dex_descriptor": "(Landroid/content/Context;)Z"
+        },
+        "overload_count": 1,
+        "representation": "java",
+        "body_status": "available",
+        "fell_back": false,
+        "markers": [],
+        "source": {
+          "status": "complete",
+          "text": "    @Override // defpackage.csvz\n    public final boolean f(Context context) {\n        return ((aykl) a.f(4, \"45871118\", false)).n(context);\n    }",
+          "reported_total_bytes": null
+        }
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "one static caller of batch-enable flag",
+      "evidence_id": "ev_9344c1ac3ce603277827059fedc539e54098c671862762567d4ad4e193342b5a",
+      "operation": "trace_android_references",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.csvz",
+        "method_name": "f",
+        "overload_index": 0,
+        "reported_signature": "f(android.content.Context): boolean",
+        "dex_descriptor": "(Landroid/content/Context;)Z",
+        "total": 1,
+        "references": [
+          {
+            "kind": "method",
+            "name": "b",
+            "reported_full_name": "aden.b",
+            "containing_class": "defpackage.aden",
+            "top_class": "defpackage.aden",
+            "source_line": null,
+            "dex_offset": null,
+            "direct_invokes_exhaustive": true,
+            "direct_invokes": [
+              {
+                "dex_entry": "classes2.dex",
+                "source_raw_method_id": "aden.b(Ladhc;)V",
+                "dex_code_unit_offset": 423,
+                "dex_method_index": 49842,
+                "opcode": "INVOKE_INTERFACE"
+              }
+            ]
+          }
+        ],
+        "coverage": "complete",
+        "reference_unit": "using_node"
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "raw payload limit excluding parcel envelope",
+      "evidence_id": "ev_042ff88e3285e510cb1967fbe6c6faafa8e1ea992cd2d5c455d97eeb270c05ca",
+      "operation": "inspect_android_method",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.cswa",
+        "method": {
+          "name": "d",
+          "reported_signature": "d(android.content.Context): long",
+          "overload_index": 0,
+          "is_constructor": false,
+          "dex_descriptor": "(Landroid/content/Context;)J"
+        },
+        "overload_count": 1,
+        "representation": "java",
+        "body_status": "available",
+        "fell_back": false,
+        "markers": [],
+        "source": {
+          "status": "complete",
+          "text": "    @Override // defpackage.csvz\n    public final long d(Context context) {\n        return ((ayks) a.d(7, \"45735492\", 524288L)).n(context);\n    }",
+          "reported_total_bytes": null
+        }
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "count accessor usage",
+      "evidence_id": "ev_eda1b1650133378d6270ee1301a9e470e2e2b8e4543a96982a7fb384f9693eef",
+      "operation": "trace_android_references",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "defpackage.csvz",
+        "method_name": "c",
+        "overload_index": 0,
+        "reported_signature": "c(android.content.Context): long",
+        "dex_descriptor": "(Landroid/content/Context;)J",
+        "total": 1,
+        "references": [
+          {
+            "kind": "method",
+            "name": "b",
+            "reported_full_name": "aden.b",
+            "containing_class": "defpackage.aden",
+            "top_class": "defpackage.aden",
+            "source_line": null,
+            "dex_offset": null,
+            "direct_invokes_exhaustive": true,
+            "direct_invokes": [
+              {
+                "dex_entry": "classes2.dex",
+                "source_raw_method_id": "aden.b(Ladhc;)V",
+                "dex_code_unit_offset": 482,
+                "dex_method_index": 49839,
+                "opcode": "INVOKE_INTERFACE"
+              }
+            ]
+          }
+        ],
+        "coverage": "complete",
+        "reference_unit": "using_node"
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    },
+    {
+      "purpose": "Parcelable metadata outside counted payload",
+      "evidence_id": "ev_ee9de2ae240d1aba89ddd166c563bfa0f57d79d62b429d109a39c263d6bae8ce",
+      "operation": "inspect_android_method",
+      "normalized_result": {
+        "engine": {
+          "name": "jadx-headless-mcp",
+          "version": "0.7.1",
+          "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+          "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+          "worker_count": 1,
+          "heap_limit_mib": 2048
+        },
+        "class_name": "com.google.android.gms.clearcut.LogEventParcelable",
+        "method": {
+          "name": "writeToParcel",
+          "reported_signature": "writeToParcel(android.os.Parcel, int): void",
+          "overload_index": 0,
+          "is_constructor": false,
+          "dex_descriptor": "(Landroid/os/Parcel;I)V"
+        },
+        "overload_count": 1,
+        "representation": "java",
+        "body_status": "available",
+        "fell_back": false,
+        "markers": [],
+        "source": {
+          "status": "complete",
+          "text": "    @Override // android.os.Parcelable\n    public final void writeToParcel(Parcel parcel, int i) {\n        PlayLoggerContext playLoggerContext = this.a;\n        int iH = adwv.h(parcel, 20293);\n        adwv.q(parcel, 2, playLoggerContext, i, false);\n        adwv.l(parcel, 3, this.b, false);\n        int[] iArr = this.c;\n        if (iArr != null) {\n            int iH2 = adwv.h(parcel, 4);\n            parcel.writeIntArray(iArr);\n            adwv.i(parcel, iH2);\n        }\n        String[] strArr = this.d;\n        if (strArr != null) {\n            int iH3 = adwv.h(parcel, 5);\n            parcel.writeStringArray(strArr);\n            adwv.i(parcel, iH3);\n        }\n        int[] iArr2 = this.e;\n        if (iArr2 != null) {\n            int iH4 = adwv.h(parcel, 6);\n            parcel.writeIntArray(iArr2);\n            adwv.i(parcel, iH4);\n        }\n        adwv.y(parcel, 7, this.f);\n        boolean z = this.h;\n        parcel.writeInt(262152);\n        parcel.writeInt(z ? 1 : 0);\n        adwv.K(parcel, 9, this.g, i);\n        String[] strArr2 = this.p;\n        if (strArr2 == null) {\n            strArr2 = o;\n        }\n        int iH5 = adwv.h(parcel, 12);\n        parcel.writeStringArray(strArr2);\n        adwv.i(parcel, iH5);\n        int i2 = this.i;\n        parcel.writeInt(262157);\n        parcel.writeInt(i2);\n        adwv.q(parcel, 14, this.j, i, false);\n        adwv.q(parcel, 15, this.k, i, false);\n        adwv.l(parcel, 16, this.l, false);\n        adwv.I(parcel, 17, this.m);\n        adwv.i(parcel, iH);\n    }",
+          "reported_total_bytes": null
+        }
+      },
+      "limitations": [
+        "Static decompiler observations do not establish runtime behavior; the APK is never executed.",
+        "Method signatures use provider display types; DEX prototypes come from frozen JADX metadata. Display names may be aliases, and overload indices are local to this engine and artifact.",
+        "Class inventories use parsed metadata before code generation, including synthetic members that may be omitted from decompiled source. Source positions remain unknown.",
+        "Incoming reference totals count JADX using nodes. Direct invoke entries within a using method report raw DEX code-unit offsets and method indexes, but coverage is limited to those nodes and directly matched invokes; it does not establish every possible dynamic or reflective call site.",
+        "Manifest summary fields are extracted by the upstream engine; decoded XML is retained for verification. APK signatures, split APKs, native libraries and Android runtime capture are not verified by this provider."
+      ]
+    }
+  ]
+}
