@@ -1175,26 +1175,8 @@ public final class LyricsPanelView extends FrameLayout
     }
 
     @Override
-    protected void onVisibilityChanged(View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility);
-        // The offset popup is a separate window and would stay up over a hidden lyrics page.
-        if (visibility != VISIBLE) {
-            LyricsOffsetDialog.dismissCurrent();
-        }
-    }
-
-    @Override
-    protected void onWindowVisibilityChanged(int visibility) {
-        super.onWindowVisibilityChanged(visibility);
-        if (visibility != VISIBLE) {
-            LyricsOffsetDialog.dismissCurrent();
-        }
-    }
-
-    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        LyricsOffsetDialog.dismissCurrent();
         try {
             if (pendingAnchorScroll != null) {
                 linesContainer.getViewTreeObserver().removeOnPreDrawListener(pendingAnchorScroll);
@@ -1586,7 +1568,6 @@ public final class LyricsPanelView extends FrameLayout
 
     /** Leaving the panel returns offset adjustment, SponsorBlock recording and sharing to normal. */
     private void resetTransientModes() {
-        LyricsOffsetDialog.dismissCurrent();
         if (offsetState.isRecording()) {
             stopSbRecording();
         }

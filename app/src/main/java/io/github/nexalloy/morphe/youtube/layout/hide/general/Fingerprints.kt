@@ -379,10 +379,6 @@ internal val timeBarIsChapterMethod = findMethodDirect {
     TimeBarEntryPointVisibilityFingerprint.instructionMatches[1].instruction.methodRef!!
 }
 @get:RequireAppVersion(minVersion = "21.23.000")
-internal val timeBarEntryPointField = findFieldDirect {
-    TimeBarEntryPointVisibilityFingerprint.instructionMatches[3].instruction.fieldRef!!
-}
-@get:RequireAppVersion(minVersion = "21.23.000")
 internal val timeBarSetVisibleMethod = findMethodDirect {
     TimeBarEntryPointVisibilityFingerprint.instructionMatches[4].instruction.methodRef!!
 }

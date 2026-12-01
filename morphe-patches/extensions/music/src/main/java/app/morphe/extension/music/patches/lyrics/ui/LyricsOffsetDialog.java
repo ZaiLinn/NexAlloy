@@ -12,18 +12,15 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import androidx.annotation.Nullable;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
 import app.morphe.extension.music.patches.lyrics.LyricsManager;
-import app.morphe.extension.shared.Logger;
 import app.morphe.extension.music.patches.lyrics.model.Lyrics;
 import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
 import app.morphe.extension.shared.ui.Dim;
@@ -35,31 +32,7 @@ final class LyricsOffsetDialog {
 
     private LyricsOffsetDialog() {}
 
-    /** The popup currently on screen. Only one exists at a time. */
-    @Nullable
-    private static Dialog currentPopup;
-
-    /** Dismisses the popup if it is showing. Safe to call from any lifecycle callback. */
-    static void dismissCurrent() {
-        final Dialog popup = currentPopup;
-        currentPopup = null;
-        if (popup == null) return;
-        try {
-            if (popup.isShowing()) popup.dismiss();
-        } catch (Exception ex) {
-            Logger.printException(() -> "Could not dismiss lyrics offset popup", ex);
-        }
-    }
-
-    /** Shows the popup, or dismisses it when it is already showing (the button toggles it). */
     static void show(View anchor, BiConsumer<TextView, String> styleButton) {
-        final Dialog showing = currentPopup;
-        if (showing != null && showing.isShowing()) {
-            dismissCurrent();
-            return;
-        }
-        currentPopup = null;
-
         Context context = anchor.getContext();
         LyricsManager manager = LyricsManager.getInstance();
         TrackInfo track = manager.getCurrentTrack();
@@ -73,9 +46,7 @@ final class LyricsOffsetDialog {
         Dialog popup = new Dialog(context);
         popup.requestWindowFeature(Window.FEATURE_NO_TITLE);
         popup.setContentView(content);
-        // Tapping the button again closes it; an outside tap must not close it first and
-        // let that same tap reopen it.
-        popup.setCanceledOnTouchOutside(false);
+        popup.setCanceledOnTouchOutside(true);
         Window window = popup.getWindow();
         if (window == null) return;
         GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -137,20 +108,7 @@ final class LyricsOffsetDialog {
                 if (Objects.equals(track, manager.getCurrentTrack())) render.accept(offsetMs);
             }
         };
-        // The popup is its own window, so it has to follow the lyrics page by itself: it goes
-        // away when the button leaves the screen, such as when the player is collapsed.
-        final ViewTreeObserver.OnPreDrawListener followAnchor = () -> {
-            if (!anchor.isShown() || !anchor.getGlobalVisibleRect(new Rect())) {
-                dismissCurrent();
-            }
-            return true;
-        };
-        popup.setOnDismissListener(d -> {
-            manager.removeListener(listener);
-            if (currentPopup == popup) currentPopup = null;
-            ViewTreeObserver observer = anchor.getViewTreeObserver();
-            if (observer.isAlive()) observer.removeOnPreDrawListener(followAnchor);
-        });
+        popup.setOnDismissListener(d -> manager.removeListener(listener));
         content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int[] location = new int[2];
@@ -169,8 +127,6 @@ final class LyricsOffsetDialog {
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         window.setAttributes(params);
         popup.show();
-        currentPopup = popup;
-        anchor.getViewTreeObserver().addOnPreDrawListener(followAnchor);
         manager.addListener(listener);
     }
 

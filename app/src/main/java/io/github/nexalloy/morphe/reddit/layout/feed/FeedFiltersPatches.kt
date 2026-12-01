@@ -9,11 +9,9 @@ import app.morphe.extension.reddit.patches.RuntimeLink
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.reddit.ad.ListingFingerprint
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
-import io.github.nexalloy.SwitchableHookGroup
-import io.github.nexalloy.addHook
-import io.github.nexalloy.addScopedHook
-import io.github.nexalloy.watchHookSettings
+import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
+import io.github.nexalloy.scopedHook
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.regex.Pattern
@@ -248,12 +246,12 @@ internal val keywordFilters = patch(
         fingerprint: Fingerprint,
         textFields: List<Field>,
         vararg handlers: (KeywordFiltersPatch.FeedElement, String?) -> Unit,
-    ): MutableList<() -> Unit>.() -> Unit {
+    ): () -> Unit {
         val constructor = fingerprint.constructor
         check(textFields.size == handlers.size)
         val fields = textFields.onEach { it.isAccessible = true }.zip(handlers.asList())
         return {
-            addHook(constructor) {
+            constructor.hookMethod {
                 after { param ->
                     if (param.hasThrowable() || Settings.KEYWORD_FILTERS.get().isBlank()) return@after
                     val element = linkId.adaptFeedElement(param.thisObject) ?: return@after
@@ -283,47 +281,38 @@ internal val keywordFilters = patch(
             KeywordFiltersPatch::setTitle, KeywordFiltersPatch::setTranslatedTitle,
         ),
     )
-    val textHookGroup = SwitchableHookGroup {
-        textHooks.forEach { install -> install(this) }
-    }
+    textHooks.forEach { it() }
 
-    val commonHooks = SwitchableHookGroup {
-        addHook(linkConstructor) {
-            after {
-                if (it.hasThrowable()) return@after
-                if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@after
-                val link = linkAccess.adapt(it.thisObject)
-                if (Settings.KEYWORD_FILTERS.get().isNotBlank()) {
-                    KeywordFiltersPatch.setLink(link)
-                }
-                if (Settings.COMMUNITY_FILTERS.get().isNotBlank()) {
-                    CommunityFilters.setLink(link)
-                }
+    linkConstructor.hookMethod {
+        after {
+            if (it.hasThrowable()) return@after
+            if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@after
+            val link = linkAccess.adapt(it.thisObject)
+            if (Settings.KEYWORD_FILTERS.get().isNotBlank()) {
+                KeywordFiltersPatch.setLink(link)
+            }
+            if (Settings.COMMUNITY_FILTERS.get().isNotBlank()) {
+                CommunityFilters.setLink(link)
             }
         }
-        addHook(listing) {
-            before {
-                val links = it.args[0] as? List<*> ?: return@before
-                if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@before
-                it.args[0] = linkAccess.filter(links) { CommunityFilters.filterLinks(KeywordFiltersPatch.filterLinks(it)) }
-            }
+    }
+    listing.hookMethod {
+        before {
+            val links = it.args[0] as? List<*> ?: return@before
+            if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@before
+            it.args[0] = linkAccess.filter(links) { CommunityFilters.filterLinks(KeywordFiltersPatch.filterLinks(it)) }
         }
-        addHook(processor) {
-            before {
-                if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@before
-                val elements = it.args[1] as? List<*> ?: return@before
-                it.args[1] = filterModernFeed(elements, linkId) { adapted ->
-                    KeywordFiltersPatch.filterFeedElements(CommunityFilters.filterFeedElements(adapted))
-                }
+    }
+    processor.hookMethod {
+        before {
+            if (Settings.KEYWORD_FILTERS.get().isBlank() && Settings.COMMUNITY_FILTERS.get().isBlank()) return@before
+            val elements = it.args[1] as? List<*> ?: return@before
+            it.args[1] = filterModernFeed(elements, linkId) { adapted ->
+                KeywordFiltersPatch.filterFeedElements(CommunityFilters.filterFeedElements(adapted))
             }
         }
     }
     setExtensionIsPatchIncluded(KeywordFiltersPatch::class.java)
-    watchHookSettings("Reddit keyword/community filters", Settings.KEYWORD_FILTERS, Settings.COMMUNITY_FILTERS) {
-        val needs = feedFilterHookNeeds(Settings.KEYWORD_FILTERS.get(), Settings.COMMUNITY_FILTERS.get(), "", false)
-        textHookGroup.setEnabled(needs.keywordText)
-        commonHooks.setEnabled(needs.keywordOrCommunity)
-    }
 }
 
 /** Port of Morphe #4868. */
@@ -343,51 +332,42 @@ internal val flairFilters = patch(
     val (nameField, communityField) = ::postFlairModelFields.fieldList.onEach { it.isAccessible = true }
     val flairClass = nameField.declaringClass
 
-    val collectionHooks = SwitchableHookGroup {
-        addHook(elementConstructor) {
-            after { param ->
-                if (param.hasThrowable() || (Settings.FLAIR_FILTERS.get().isBlank() &&
-                        !Settings.FLAIR_FILTERS_REMEMBER_SEEN.get())) return@after
-                val element = linkId.adaptFeedElement(param.thisObject) ?: return@after
-                val models = flairsField.get(param.thisObject) as? Iterable<*> ?: return@after
-                val adaptedFlairs = models.filter(flairClass::isInstance).map { model ->
-                    object : FlairFiltersPatch.Flair {
-                        override fun patch_getText() = nameField.get(model) as? String
-                        override fun patch_getCommunity() = communityField.get(model) as? String
-                    }
+    elementConstructor.hookMethod {
+        after { param ->
+            if (param.hasThrowable() || (Settings.FLAIR_FILTERS.get().isBlank() &&
+                    !Settings.FLAIR_FILTERS_REMEMBER_SEEN.get())) return@after
+            val element = linkId.adaptFeedElement(param.thisObject) ?: return@after
+            val models = flairsField.get(param.thisObject) as? Iterable<*> ?: return@after
+            val adaptedFlairs = models.filter(flairClass::isInstance).map { model ->
+                object : FlairFiltersPatch.Flair {
+                    override fun patch_getText() = nameField.get(model) as? String
+                    override fun patch_getCommunity() = communityField.get(model) as? String
                 }
-                FlairFiltersPatch.setFlairs(element, adaptedFlairs)
             }
+            FlairFiltersPatch.setFlairs(element, adaptedFlairs)
         }
     }
-    val filterHooks = SwitchableHookGroup {
-        addHook(linkConstructor) {
-            after {
-                if (it.hasThrowable() || Settings.FLAIR_FILTERS.get().isBlank()) return@after
-                FlairFiltersPatch.setLinkFlair(linkAccess.adapt(it.thisObject))
-            }
+    linkConstructor.hookMethod {
+        after {
+            if (it.hasThrowable() || Settings.FLAIR_FILTERS.get().isBlank()) return@after
+            FlairFiltersPatch.setLinkFlair(linkAccess.adapt(it.thisObject))
         }
-        addHook(listing) {
-            before {
-                val links = it.args[0] as? List<*> ?: return@before
-                if (Settings.FLAIR_FILTERS.get().isBlank()) return@before
-                it.args[0] = linkAccess.filter(links, FlairFiltersPatch::filterLinks)
-            }
+    }
+    listing.hookMethod {
+        before {
+            val links = it.args[0] as? List<*> ?: return@before
+            if (Settings.FLAIR_FILTERS.get().isBlank()) return@before
+            it.args[0] = linkAccess.filter(links, FlairFiltersPatch::filterLinks)
         }
-        addHook(processor) {
-            before {
-                if (Settings.FLAIR_FILTERS.get().isBlank()) return@before
-                val elements = it.args[1] as? List<*> ?: return@before
-                it.args[1] = filterModernFeed(elements, linkId, FlairFiltersPatch::filterFeedElements)
-            }
+    }
+    processor.hookMethod {
+        before {
+            if (Settings.FLAIR_FILTERS.get().isBlank()) return@before
+            val elements = it.args[1] as? List<*> ?: return@before
+            it.args[1] = filterModernFeed(elements, linkId, FlairFiltersPatch::filterFeedElements)
         }
     }
     setExtensionIsPatchIncluded(FlairFiltersPatch::class.java)
-    watchHookSettings("Reddit Flair filters", Settings.FLAIR_FILTERS, Settings.FLAIR_FILTERS_REMEMBER_SEEN) {
-        val needs = feedFilterHookNeeds("", "", Settings.FLAIR_FILTERS.get(), Settings.FLAIR_FILTERS_REMEMBER_SEEN.get())
-        collectionHooks.setEnabled(needs.flairCollection)
-        filterHooks.setEnabled(needs.flairFiltering)
-    }
 }
 
 /** Ensures home previews load their complete flair data when either consumer asks for it. */
@@ -396,48 +376,20 @@ internal val postPreviewSecondaryFetch = patch {
     val flags = ::secondaryFetchFlagFields.fieldList.onEach { it.isAccessible = true }
     val getValue = classLoader.loadClass("kotlin.SynchronizedLazyImpl").getDeclaredMethod("getValue")
 
-    val postsToLoad = PostsToLoadLegacyFingerprint.method
-    val hooks = SwitchableHookGroup {
-        addScopedHook(postsToLoad, getValue) {
-            after {
-                if (innerDepth != 0 || it.hasThrowable() || it.result != true) return@after
-                // Neither consumer needs the flag changed while these settings are off.
-                // Retain this check for changes queued while a callback is already running.
-                if (!Settings.SHOW_FLAIRS_IN_HOME_FEED.get() && Settings.FLAIR_FILTERS.get().isBlank()) return@after
-                val owner = flagOwner.get(outerParam.thisObject) ?: return@after
-                if (flags.none { flag -> flag.declaringClass.isInstance(owner) &&
-                        flag.get(owner) === it.thisObject }) return@after
-                val removeForFilters = !FlairFiltersPatch.isPatchIncluded() ||
-                    FlairFiltersPatch.isPostPreviewSecondaryFetchRemoved(true)
-                val removeForDisplay = !ShowFlairsInHomeFeedPatch.isPatchIncluded() ||
-                    ShowFlairsInHomeFeedPatch.isPostPreviewSecondaryFetchRemoved(true)
-                it.result = removeForFilters && removeForDisplay
-            }
+    PostsToLoadLegacyFingerprint.hookMethod(scopedHook(getValue) {
+        after {
+            if (innerDepth != 0 || it.hasThrowable() || it.result != true) return@after
+            // Neither consumer needs the flag changed while these settings are off.
+            // The filters remain live, so check here rather than skipping installation.
+            if (!Settings.SHOW_FLAIRS_IN_HOME_FEED.get() && Settings.FLAIR_FILTERS.get().isBlank()) return@after
+            val owner = flagOwner.get(outerParam.thisObject) ?: return@after
+            if (flags.none { flag -> flag.declaringClass.isInstance(owner) &&
+                    flag.get(owner) === it.thisObject }) return@after
+            val removeForFilters = !FlairFiltersPatch.isPatchIncluded() ||
+                FlairFiltersPatch.isPostPreviewSecondaryFetchRemoved(true)
+            val removeForDisplay = !ShowFlairsInHomeFeedPatch.isPatchIncluded() ||
+                ShowFlairsInHomeFeedPatch.isPostPreviewSecondaryFetchRemoved(true)
+            it.result = removeForFilters && removeForDisplay
         }
-    }
-    watchHookSettings("Reddit Flair secondary fetch", Settings.SHOW_FLAIRS_IN_HOME_FEED, Settings.FLAIR_FILTERS) {
-        hooks.setEnabled(needsFlairSecondaryFetch(Settings.SHOW_FLAIRS_IN_HOME_FEED.get(), Settings.FLAIR_FILTERS.get()))
-    }
+    })
 }
-
-internal data class FeedFilterHookNeeds(
-    val keywordText: Boolean,
-    val keywordOrCommunity: Boolean,
-    val flairCollection: Boolean,
-    val flairFiltering: Boolean,
-)
-
-internal fun feedFilterHookNeeds(
-    keywords: String,
-    communities: String,
-    flairs: String,
-    rememberFlairs: Boolean,
-): FeedFilterHookNeeds = FeedFilterHookNeeds(
-    keywordText = keywords.isNotBlank(),
-    keywordOrCommunity = keywords.isNotBlank() || communities.isNotBlank(),
-    flairCollection = flairs.isNotBlank() || rememberFlairs,
-    flairFiltering = flairs.isNotBlank(),
-)
-
-internal fun needsFlairSecondaryFetch(showFlairs: Boolean, flairs: String): Boolean =
-    showFlairs || flairs.isNotBlank()

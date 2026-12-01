@@ -1,7 +1,6 @@
 package io.github.nexalloy.morphe.music
 
 import io.github.nexalloy.ExtensionResourceHook
-import io.github.nexalloy.morphe.music.misc.fix.offlinerefresh.offlineRefreshThreadFix
 import io.github.nexalloy.morphe.music.ad.hideAdsPatch
 import io.github.nexalloy.morphe.music.interaction.dislikeredirection.disableDislikeRedirectionPatch
 import io.github.nexalloy.morphe.music.interaction.downloads.Downloads
@@ -50,7 +49,6 @@ import io.github.nexalloy.morphe.music.misc.spoof.spoofVideoStreamsPatch
 
 val YTMusicPatches = arrayOf(
     ExtensionResourceHook,
-    offlineRefreshThreadFix,
     BackgroundPlayback,
     navigationBarPatch,
     hideAdsPatch,

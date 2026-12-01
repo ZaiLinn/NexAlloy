@@ -18,6 +18,7 @@ import app.morphe.extension.youtube.settings.preference.NavigationButtonsOrderPr
 import app.morphe.extension.youtube.settings.preference.YouTubeGlassNavigationBarPreference
 import com.google.protobuf.ExtensionRegistryLite
 import com.google.protobuf.MessageLite
+import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.HookDsl
 import io.github.nexalloy.IScopedHookCallback
 import io.github.nexalloy.callMethod
@@ -334,7 +335,7 @@ val NavigationBar = patch(
         ListScrolledFingerprint.hookMethod {
             before { NavigationBarPatch.onListScrolled(it.thisObject as View, it.args[1] as Int) }
         }
-        val setHeight = SetBottomUiHeightFingerprint.method.apply { isAccessible = true }
+        val setHeight = SetBottomUiHeightFingerprint.method
         val adapters = WeakHashMap<Any, NavigationBarPatch.BottomUiHeightsAccess>()
         setHeight.hookMethod {
             before {
@@ -342,7 +343,7 @@ val NavigationBar = patch(
                     it.thisObject.createProxy { reference ->
                         NavigationBarPatch.BottomUiHeightsAccess { view, height ->
                             reference.get()?.let { host ->
-                                setHeight.invoke(host, view, height)
+                                XposedBridge.invokeOriginalMethod(setHeight, host, arrayOf(view, height))
                             }
                         }
                     }
