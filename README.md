@@ -284,7 +284,8 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 
 ### Pixiv
 - **Hide ads** disables the obfuscated `!isPremium` ad gate so feed rectangle, manga/novel grid, related-works self-serve, bottom overlay banner and AppLovin interstitial ads stop loading, and keeps the bottom bar flush at the screen bottom.
-- The gate is located through the user-state class's persisted keys and disambiguated by its AppLovin-calling consumer, so the fingerprint survives app obfuscation changes. Adapted for 6.205.0 with fingerprint coverage; device verification is pending.
+- **Unlock popular search sort** opens the premium-gated popular sort picker (popular / male-oriented / female-oriented) from the search sort menu, so searches can be ordered by popularity without premium. The gate reads the user-state premium flag only while the menu decides; the chosen order is applied to the search request without further checks.
+- Both fingerprints resolve through the user-state class's persisted keys and stable consumer anchors, so they survive app obfuscation changes. Adapted for 6.205.0 with fingerprint and unit coverage; device verification is pending.
 
 ## Source layout
 

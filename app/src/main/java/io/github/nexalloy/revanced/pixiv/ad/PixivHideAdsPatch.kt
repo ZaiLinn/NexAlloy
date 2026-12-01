@@ -5,6 +5,7 @@ import android.view.View
 import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
+import io.github.nexalloy.revanced.pixiv.search.PixivUnlockPopularSort
 
 val PixivHideAds = patch(
     name = "Hide ads",
@@ -32,4 +33,4 @@ val PixivHideAds = patch(
     XposedBridge.log("NexAlloy Pixiv: ad gate disabled (feed, grid, overlay, interstitial)")
 }
 
-val PixivPatches = arrayOf(PixivHideAds)
+val PixivPatches = arrayOf(PixivHideAds, PixivUnlockPopularSort)
