@@ -24,11 +24,13 @@
 | YouTube Music | `com.google.android.apps.youtube.music` | 9.46.51 |
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
+| Gmail | `com.google.android.gm` | 2026.11.09.1019722178.Release (fingerprint/unit tests) |
 | Instagram | `com.instagram.android` | 457.0.0.55.73 (media downloads) |
 | Threads | `com.instagram.barcelona` | — |
 | Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
 | Reader for SCP Wiki | `ca.vsong.scpreader` | — |
 | Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
+| Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
 | Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
 | X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
 
@@ -235,6 +237,10 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 - Spoof Pixel XL (unlock device-specific features)
 - Enable DCIM folders backup control
 
+### Gmail
+- **Hide ads** disables server ad fetches and suppresses locally cached Promotions ad teasers.
+- **Avoid oversized telemetry batches** switches Clearcut telemetry delivery to Gmail's native per-event IPC path so accumulated batches do not hit `TransactionTooLargeException`.
+
 ### Instagram
 - Hide ads
 - Download the active feed photo, carousel slide or video through the post menu (**Download media**, Instagram 457.0.0.55.73).
@@ -248,6 +254,13 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 ### Tumblr
 - **Hide ads** filters sponsored and Blaze posts, native ad placements, ad mediation items and sponsored timeline banners, removes nullable timeline interstitial slots, suppresses ad-free/Premium bottom prompts, and hides the TumblrMart/Premium toolbar icons.
 - Uses the existing NexAlloy patch toggles and model fingerprint resolution; pagination and unknown timeline items are preserved.
+
+### Pinterest
+- **Hide feed and search ads** removes promoted Pin rows while keeping row IDs, deduplication indexes and pagination aligned.
+- **Download videos and original images** upgrades the native **Download image** action to save an available original to `Pictures/Pinterest`, and adds video downloads (highest-resolution progressive MP4) to `Movies/Pinterest`. Known resized CDN image signatures resolve to `/originals/`; an unresolved or failed original does not silently save a thumbnail. The native Save/board action stays separate.
+- **Fix network failure callback** completes failed pre-header Cronet requests with their original `CronetException` instead of throwing a `NullPointerException` on a missing `UrlResponseInfo`.
+- Adapted for 14.45.0 with static and unit coverage; device verification is pending. Originals are resolved from loaded image URLs and require a valid CDN image response. HLS-only videos and carousel/story child media are not supported by these actions.
+- Pinterest is included in LSPosed's recommended scope; reinstall the module and reopen LSPosed to refresh the list.
 
 ### Threads
 - Hide ads
@@ -273,7 +286,7 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 Application patches live under `app/src/main/java/io/github/nexalloy/`:
 
 - `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
-- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
+- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
 - `AppPatchInfo.kt` registers each app's patch list. Tests mirror the application package directories under `app/src/test/java/io/github/nexalloy/`.
 
 ## Building

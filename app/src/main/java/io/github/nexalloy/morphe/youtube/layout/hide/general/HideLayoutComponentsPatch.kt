@@ -667,12 +667,17 @@ val HideLayoutComponents = patch(
     hookYouTubeViewById(getIdIdentifier("time_bar_entry_point_tap_container"), LayoutComponentsFilter::hideChaptersTimelineButton)
 
     if (is_21_23_or_greater) {
+        val entryPointField = ::timeBarEntryPointField.field.apply { isAccessible = true }
         val chapter = ThreadLocal<Boolean>()
         TimeBarEntryPointVisibilityFingerprint.hookMethod(scopedHook(::timeBarIsChapterMethod.method) {
             after { chapter.set(it.result as Boolean) }
         })
         TimeBarEntryPointVisibilityFingerprint.hookMethod(scopedHook(::timeBarSetVisibleMethod.method) {
-            before { it.args[0] = LayoutComponentsFilter.showTimeBarEntryPoint(it.args[0] as Boolean, chapter.get() == true) }
+            before {
+                if (innerDepth == 0 && it.thisObject === entryPointField.get(outerParam.thisObject)) {
+                    it.args[0] = LayoutComponentsFilter.showTimeBarEntryPoint(it.args[0] as Boolean, chapter.get() == true)
+                }
+            }
         })
         TimeBarEntryPointVisibilityFingerprint.hookMethod { after { chapter.remove() } }
     } else {

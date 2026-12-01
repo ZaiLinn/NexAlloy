@@ -5,23 +5,18 @@ import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import app.morphe.extension.music.patches.LoopVideoPatch
+import app.morphe.extension.music.settings.Settings
+import io.github.nexalloy.SwitchableHookGroup
+import io.github.nexalloy.addHook
+import io.github.nexalloy.watchHookSettings
 import io.github.nexalloy.morphe.music.video.information.musicVideoIdHook
 import io.github.nexalloy.morphe.music.video.information.musicVideoInformationPatch
 import io.github.nexalloy.morphe.music.video.information.musicVideoTimeHook
 import io.github.nexalloy.morphe.music.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
-import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
-import io.github.nexalloy.scopedHook
 
-/**
- * Runtime port of "A-B loop".
- *
- * Upstream injects calls into the seek method, the scrub position, the time bar draw and
- * the time labels, and adds an onTouchEvent override to the time bar. The runtime module
- * hooks the same methods instead; the touch events go through the onTouchEvent of the
- * time bar base class, which the time bar does not override.
- */
+/** A-B loop keeps its live switch, but installs no draw/touch/seek hooks while disabled. */
 val loopVideoPatch = patch(
     name = "A-B loop",
     description = "Adds an option to loop part of a song by long-pressing the seekbar " +
@@ -33,65 +28,76 @@ val loopVideoPatch = patch(
         SwitchPreference("morphe_music_ab_loop", summary = true),
     )
 
-    // Clear the loop when another track starts.
+    // These observers share the existing video-information hooks. Keep them live
+    // so track changes remain visible when the feature is switched on again.
     musicVideoIdHook(LoopVideoPatch::videoIdChanged)
-
-    // Pull the playback back to the loop start, about once a second.
     musicVideoTimeHook(LoopVideoPatch::videoTimeChanged)
 
-    // Keep seeks from the app and from the media session inside the loop.
-    MedialibPlayerSeekToFingerprint.hookMethod {
-        before {
-            it.args[0] = LoopVideoPatch.clampSeekPosition(it.args[0] as Long)
-        }
-    }
+    // DexKit closes after startup: resolve members now, then only install/remove
+    // callbacks on a setting change. No discovery takes place on the settings UI thread.
+    val seekTo = MedialibPlayerSeekToFingerprint.method
+    val scrubPosition = TimeBarSetScrubPositionFingerprint.method
+    val draw = TimeBarDrawFingerprint.method
+    val formatter = ::timeLabelFormatter.method
+    val rect = ::timeBarSeekbarRectField.field.apply { isAccessible = true }
+    val timeBarClass = classLoader.loadClass(
+        TIME_BAR_CLASS.removePrefix("L").removeSuffix(";").replace('/', '.')
+    )
+    val touch = runCatching {
+        timeBarClass.superclass.getMethod("onTouchEvent", MotionEvent::class.java)
+    }.getOrNull()
 
-    // Keep the dragged thumb inside the loop.
-    TimeBarSetScrubPositionFingerprint.hookMethod {
-        before {
-            it.args[0] = LoopVideoPatch.clampSeekX(it.args[0] as Float)
+    val drawDepth = ThreadLocal.withInitial { 0 }
+    val scopeKey = "nexalloy_ab_loop_draw"
+    val hooks = SwitchableHookGroup(onDisabled = LoopVideoPatch::onDisabled) {
+        addHook(seekTo) {
+            before { it.args[0] = LoopVideoPatch.clampSeekPosition(it.args[0] as Long) }
         }
-    }
-
-    // Draw the loop markers and keep the seekbar bounds for the touch handling.
-    val seekbarRectField = ::timeBarSeekbarRectField.field
-    seekbarRectField.isAccessible = true
-    TimeBarDrawFingerprint.hookMethod {
-        after {
-            val canvas = it.args[0] as Canvas
-            val seekbarRect = seekbarRectField.get(it.thisObject) as? Rect ?: return@after
-            LoopVideoPatch.drawLoopMarkers(canvas, seekbarRect)
+        addHook(scrubPosition) {
+            before { it.args[0] = LoopVideoPatch.clampSeekX(it.args[0] as Float) }
         }
-    }
-
-    // Show the time labels with milliseconds while dragging. Only the label calls of
-    // the time bar draw are changed: the remaining label is formatted from a negative
-    // value, the elapsed label from a positive one.
-    TimeBarDrawFingerprint.hookMethod(scopedHook(::timeLabelFormatter.method) {
-        after {
-            val formatted = it.result?.toString() ?: return@after
-            it.result = if ((it.args[0] as Long) < 0) {
-                LoopVideoPatch.formatRemainingTime(formatted)
-            } else {
-                LoopVideoPatch.formatElapsedTime(formatted)
+        // A single draw callback tracks the formatter scope and draws the markers.
+        // Both this hook and the scoped formatter disappear when A-B loop is off.
+        addHook(draw) {
+            before {
+                if (Settings.AB_LOOP.get()) {
+                    drawDepth.set((drawDepth.get() ?: 0) + 1)
+                    it.setObjectExtra(scopeKey, true)
+                }
+            }
+            after {
+                if (it.getObjectExtra(scopeKey) != true) return@after
+                try {
+                    if (!it.hasThrowable() && Settings.AB_LOOP.get()) {
+                        val bounds = rect.get(it.thisObject) as? Rect ?: return@after
+                        LoopVideoPatch.drawLoopMarkers(it.args[0] as Canvas, bounds)
+                    }
+                } finally {
+                    val remaining = (drawDepth.get() ?: 0) - 1
+                    if (remaining == 0) drawDepth.remove() else drawDepth.set(remaining)
+                }
             }
         }
-    })
-
-    // Track long presses on the seekbar. The time bar does not override onTouchEvent,
-    // so the base class of the time bar is hooked instead.
-    runCatching {
-        val timeBarClass = Class.forName(
-            TIME_BAR_CLASS.removePrefix("L").removeSuffix(";").replace('/', '.')
-        )
-        val baseOnTouchEvent = timeBarClass.superclass
-            .getMethod("onTouchEvent", MotionEvent::class.java)
-        baseOnTouchEvent.hookMethod {
+        addHook(formatter) {
+            after {
+                if ((drawDepth.get() ?: 0) == 0 || !Settings.AB_LOOP.get() || it.hasThrowable()) return@after
+                val formatted = it.result?.toString() ?: return@after
+                it.result = if ((it.args[0] as Long) < 0) {
+                    LoopVideoPatch.formatRemainingTime(formatted)
+                } else {
+                    LoopVideoPatch.formatElapsedTime(formatted)
+                }
+            }
+        }
+        if (touch != null) addHook(touch) {
             before {
-                if (timeBarClass.isInstance(it.thisObject)) {
+                if (Settings.AB_LOOP.get() && timeBarClass.isInstance(it.thisObject)) {
                     LoopVideoPatch.onTouchEvent(it.thisObject as View, it.args[0] as MotionEvent)
                 }
             }
         }
+    }
+    watchHookSettings("A-B loop", Settings.AB_LOOP) {
+        hooks.setEnabled(Settings.AB_LOOP.get())
     }
 }

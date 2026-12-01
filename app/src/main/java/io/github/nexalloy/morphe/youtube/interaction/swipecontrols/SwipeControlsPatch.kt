@@ -8,10 +8,13 @@ import android.view.MotionEvent
 import android.view.View
 import app.morphe.extension.shared.settings.preference.ColorPickerWithOpacitySliderPreference
 import app.morphe.extension.shared.settings.preference.SeekBarPreference
+import app.morphe.extension.youtube.patches.VersionCheckPatch
+import app.morphe.extension.youtube.settings.Settings
 import app.morphe.extension.youtube.settings.preference.PressToSwipeSwitchPreference
 import app.morphe.extension.youtube.settings.preference.SwipeVolumeStepsPreference
 import app.morphe.extension.youtube.settings.preference.SwipeZonePreference
 import app.morphe.extension.youtube.swipecontrols.SwipeControlsHostActivity
+import app.morphe.extension.youtube.swipecontrols.SwipeControlsConfigurationProvider.SwipeZoneAction
 import app.morphe.extension.youtube.swipecontrols.controller.SeekbarScrubber
 import app.morphe.extension.youtube.swipecontrols.controller.SwipeSeekController
 import de.robv.android.xposed.XposedHelpers
@@ -43,14 +46,6 @@ val SwipeControls = patch(
     name = "Swipe controls",
     description = "Adds options to enable and configure volume, brightness, playback speed and seek swipe controls.",
 ) {
-    dependsOn(
-        PlayerTypeHook,
-        VideoInformationPatch,
-        soundBoostPatch,
-        onTheGoStateHookPatch,
-        VersionCheck
-    )
-
 //    if (!is_20_34_or_greater) {
 //        PreferenceScreen.SWIPE_CONTROLS.addPreferences(
 //            SwitchPreference("morphe_swipe_change_video", summary = true)
@@ -152,8 +147,23 @@ val SwipeControls = patch(
         TextPreference("morphe_swipe_threshold", inputType = InputType.NUMBER),
     )
 
+    dependsOn(VersionCheck)
+    // Zone/seek changes and the replay button already restart the app. Keep the
+    // host for an enabled replay button even when its live swipe sub-option is off.
+    if (!needsSwipeControlsHost(
+            Settings.SWIPE_LEFT_ZONE.get(), Settings.SWIPE_RIGHT_ZONE.get(),
+            Settings.SWIPE_TOP_ZONE.get(), Settings.SWIPE_SEEK.get(),
+            Settings.REPLAY_VIDEO_BUTTON.get(),
+            !VersionCheckPatch.IS_20_27_OR_GREATER && Settings.SWIPE_CHANGE_VIDEO.get(),
+        )) return@patch
+
+    dependsOn(PlayerTypeHook, VideoInformationPatch, onTheGoStateHookPatch)
+    if (listOf(Settings.SWIPE_LEFT_ZONE.get(), Settings.SWIPE_RIGHT_ZONE.get(),
+            Settings.SWIPE_TOP_ZONE.get()).contains(SwipeZoneAction.VOLUME)) {
+        dependsOn(soundBoostPatch)
+    }
     hookSwipeControlsActivity(::mainActivityClass.clazz)
-    addSeekbarScrubber()
+    if (Settings.SWIPE_SEEK.get()) addSeekbarScrubber()
 
     if (!is_20_34_or_greater) {
         insertLiteralOverride(45631116L, SwipeControlsHostActivity::allowSwipeChangeVideo)
@@ -167,6 +177,16 @@ val SwipeControls = patch(
         }
     }
 }
+
+internal fun needsSwipeControlsHost(
+    left: SwipeZoneAction,
+    right: SwipeZoneAction,
+    top: SwipeZoneAction,
+    seek: Boolean,
+    replayButton: Boolean,
+    legacyChangeVideo: Boolean,
+): Boolean = left != SwipeZoneAction.OFF || right != SwipeZoneAction.OFF ||
+        top != SwipeZoneAction.OFF || seek || replayButton || legacyChangeVideo
 
 private fun PatchExecutor.hookSwipeControlsActivity(activityClass: Class<*>) {
     val downstream = getInvoker(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java))

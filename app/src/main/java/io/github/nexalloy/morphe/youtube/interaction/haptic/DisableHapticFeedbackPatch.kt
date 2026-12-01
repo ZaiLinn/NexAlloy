@@ -1,9 +1,12 @@
 package io.github.nexalloy.morphe.youtube.interaction.haptic
 
 import android.os.VibrationEffect
-import app.morphe.extension.youtube.patches.DisableHapticFeedbackPatch
 import app.morphe.extension.youtube.settings.Settings
+import io.github.nexalloy.ReversibleNullOverride
+import io.github.nexalloy.SwitchableHookGroup
+import io.github.nexalloy.addHook
 import io.github.nexalloy.findClass
+import io.github.nexalloy.watchHookSettings
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.findFieldDirect
 import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference
@@ -42,50 +45,47 @@ val DisableHapticFeedback = patch(
         )
     )
 
-    // Upstream injects an early return at the start of the four haptics methods.
-    // At runtime the same is achieved by skipping the method when it is disabled.
-    MarkerHapticsFingerprint.hookMethod {
-        before { if (DisableHapticFeedbackPatch.disableChapterVibrate()) it.result = null }
-    }
-
-    ScrubbingHapticsFingerprint.hookMethod {
-        before { if (DisableHapticFeedbackPatch.disablePreciseSeekingVibrate()) it.result = null }
-    }
-
-    SeekUndoHapticsFingerprint.hookMethod {
-        before { if (DisableHapticFeedbackPatch.disableSeekUndoVibrate()) it.result = null }
-    }
-
-    ZoomHapticsFingerprint.hookMethod {
-        before { if (DisableHapticFeedbackPatch.disableZoomVibrate()) it.result = null }
-    }
-
-    // Upstream transforms the vibrator read by the tap and hold haptics handler's run()
-    // into null when it is disabled. At runtime the stored vibrator is replaced right
-    // after the handler stores it, which run() then reads.
-    val vibratorField = ::tapAndHoldVibratorField.field
-
-    TapAndHoldHapticsHandlerFingerprint.constructor.hookMethod {
-        after {
-            vibratorField.set(
-                it.thisObject,
-                DisableHapticFeedbackPatch.disableTapAndHoldVibrate(vibratorField.get(it.thisObject))
-            )
+    // Resolve before startup closes DexKit; live changes only attach/detach callbacks.
+    val operations = listOf(
+        Settings.DISABLE_HAPTIC_FEEDBACK_CHAPTERS to MarkerHapticsFingerprint.method,
+        Settings.DISABLE_HAPTIC_FEEDBACK_PRECISE_SEEKING to ScrubbingHapticsFingerprint.method,
+        Settings.DISABLE_HAPTIC_FEEDBACK_SEEK_UNDO to SeekUndoHapticsFingerprint.method,
+        Settings.DISABLE_HAPTIC_FEEDBACK_ZOOM to ZoomHapticsFingerprint.method,
+    )
+    val operationHooks = operations.map { (setting, method) ->
+        setting to SwitchableHookGroup {
+            addHook(method) { before { if (setting.get()) it.result = null } }
         }
     }
 
-    // Upstream replaces every call to Vibrator.vibrate(VibrationEffect) and
-    // Vibrator.vibrate(long) in the app with an extension call that suppresses the
-    // vibration when all haptic feedback settings are enabled. At runtime the
-    // equivalent is a process scoped hook of the two framework methods.
-    val vibratorClass = "android.os.Vibrator".findClass(classLoader)
-
-    vibratorClass.getDeclaredMethod("vibrate", VibrationEffect::class.java).hookMethod {
-        before { if (allHapticFeedbackDisabled()) it.result = null }
+    // Keep just this low-frequency constructor tracker while off. It lets a live
+    // toggle update existing handlers and restore their original vibrator, rather
+    // than leaving a permanently null field until the next activity is created.
+    val vibratorField = ::tapAndHoldVibratorField.field.apply { isAccessible = true }
+    val tapAndHold = ReversibleNullOverride<Any, Any>(
+        read = { vibratorField.get(it) },
+        write = { holder, value -> vibratorField.set(holder, value) },
+    )
+    TapAndHoldHapticsHandlerFingerprint.constructor.hookMethod {
+        after { if (!it.hasThrowable()) tapAndHold.track(it.thisObject) }
     }
 
-    @Suppress("DEPRECATION")
-    vibratorClass.getDeclaredMethod("vibrate", Long::class.javaPrimitiveType).hookMethod {
-        before { if (allHapticFeedbackDisabled()) it.result = null }
+    // Process-wide vibration interception is needed only when every category is disabled.
+    val vibratorClass = "android.os.Vibrator".findClass(classLoader)
+    val effectVibrate = vibratorClass.getDeclaredMethod("vibrate", VibrationEffect::class.java)
+    val durationVibrate = vibratorClass.getDeclaredMethod("vibrate", Long::class.javaPrimitiveType)
+    val globalHooks = SwitchableHookGroup {
+        for (method in listOf(effectVibrate, durationVibrate)) {
+            addHook(method) { before { if (allHapticFeedbackDisabled()) it.result = null } }
+        }
+    }
+    watchHookSettings(
+        "Haptic feedback",
+        *operations.map { it.first }.toTypedArray(),
+        Settings.DISABLE_HAPTIC_FEEDBACK_TAP_AND_HOLD,
+    ) {
+        for ((setting, hooks) in operationHooks) hooks.setEnabled(setting.get())
+        tapAndHold.setEnabled(Settings.DISABLE_HAPTIC_FEEDBACK_TAP_AND_HOLD.get())
+        globalHooks.setEnabled(allHapticFeedbackDisabled())
     }
 }

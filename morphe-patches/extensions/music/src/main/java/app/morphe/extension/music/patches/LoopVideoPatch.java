@@ -222,6 +222,14 @@ public class LoopVideoPatch {
         handler.removeCallbacks(longPressRunnable);
     }
 
+    /** Clear pending gestures and stale loop points when the runtime removes its hooks. */
+    public static void onDisabled() {
+        resetTouchState();
+        clearRange();
+        seekbarBounds.setEmpty();
+        lastSeekTimeMs = 0;
+    }
+
     private static void updateScrubTime(float x) {
         scrubTimeMs = clampToRange(timeFromX(clampSeekX(x), VideoInformation.getVideoLength()));
     }
@@ -238,6 +246,7 @@ public class LoopVideoPatch {
      * First long press sets the loop start, the second sets the loop end, the third clears the loop.
      */
     private static void onLongPress() {
+        if (!Settings.AB_LOOP.get()) return;
         try {
             final long videoLength = VideoInformation.getVideoLength();
             if (videoLength <= 0 || !hasSeekbarBounds()) return;
