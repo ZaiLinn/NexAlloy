@@ -165,10 +165,17 @@ python3 tools/check_test_skips.py
 ## Startup cache and prefetch
 
 Debug resolves fingerprints on every process start and does not reuse persisted
-prefetch plans. Release reuses results only when host update time, module APK
-installation path/size/mtime, commit, module version and cache schema match.
+prefetch plans. Release reuses results only when the identity matches. Stamped apps
+(every registered app in `app/build.gradle.kts`) use a per-app identity: host update
+time, the app's patch code stamp and the shared infrastructure stamp. A module
+reinstall therefore only re-indexes the host apps whose patch code (or shared
+fingerprint infrastructure) changed; module size/mtime/version no longer matter for
+them. Unstamped packages fall back to the module-wide identity: host update time,
+module APK installation path/size/mtime, commit, module version and cache schema.
 Query identities include the fingerprint's full JVM name or the finder's JVM
 owner and property name. Keep those identities consistent across all accessors.
+Apps with every toggleable patch disabled skip the cold-start toast, native index
+and prefetch entirely; re-enabling a patch for such an app requires its restart.
 
 Successful patches record the fingerprint objects they demand, including calls
 made by their dependencies. A later Release rescan selects only learned plans

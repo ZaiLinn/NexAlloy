@@ -1,4 +1,5 @@
 import com.android.build.api.variant.BuildConfigField
+import java.security.MessageDigest
 import com.google.protobuf.gradle.proto
 import groovy.json.JsonGenerator
 import groovy.xml.MarkupBuilder
@@ -55,6 +56,55 @@ android {
             rootProject.file("morphe-patches/gradle.properties").inputStream().use { load(it) }
         }["version"]
         buildConfigField("String", "PATCH_VERSION", "\"$patchVersion\"")
+
+        // Per-app patch code stamps: SHA-256 over each host app's patch sources plus
+        // the shared patch/fingerprint infrastructure. The runtime fingerprint cache
+        // reuses a host app's results across module updates unless that app's stamp
+        // (or the shared stamp) changed, so only code-touched apps re-index.
+        val appPatchSourceDirs = mapOf(
+            "com.google.android.youtube" to "io/github/nexalloy/morphe/youtube",
+            "com.google.android.apps.youtube.music" to "io/github/nexalloy/morphe/music",
+            "com.reddit.frontpage" to "io/github/nexalloy/morphe/reddit",
+            "com.google.android.apps.photos" to "io/github/nexalloy/revanced/googlephotos",
+            "com.google.android.gm" to "io/github/nexalloy/revanced/gmail",
+            "com.instagram.android" to "io/github/nexalloy/revanced/meta",
+            "com.instagram.barcelona" to "io/github/nexalloy/revanced/meta",
+            "com.tumblr" to "io/github/nexalloy/revanced/tumblr",
+            "tv.twitch.android.app" to "io/github/nexalloy/revanced/twitch",
+            "com.pinterest" to "io/github/nexalloy/revanced/pinterest",
+            "com.twitter.android" to "io/github/nexalloy/revanced/twitter",
+            "com.facebook.katana" to "io/github/nexalloy/revanced/facebook",
+            "jp.pxv.android" to "io/github/nexalloy/revanced/pixiv",
+            "ca.vsong.scpreader" to "io/github/nexalloy/revanced/scpreader",
+        )
+        val sourceRoot = file("src/main/java")
+        val appDirPaths = appPatchSourceDirs.values.toSet()
+        val stampDigest = MessageDigest.getInstance("SHA-256")
+        fun stampDir(dir: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            dir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach {
+                digest.update(it.path.toByteArray())
+                digest.update(it.readBytes())
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        // Shared patch/fingerprint infrastructure: everything outside the per-app
+        // directories, plus the DexKit version (query engine changes invalidate all).
+        val dexkitVersion = Regex("""(?m)^dexkit = "([^"]+)"""")
+            .find(rootProject.file("gradle/libs.versions.toml").readText())?.groupValues?.get(1) ?: ""
+        stampDigest.update(dexkitVersion.toByteArray())
+        sourceRoot.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach {
+            val rel = it.relativeTo(sourceRoot).invariantSeparatorsPath
+            if (appDirPaths.none { dir -> rel.startsWith("$dir/") }) {
+                stampDigest.update(it.path.toByteArray())
+                stampDigest.update(it.readBytes())
+            }
+        }
+        val sharedStamp = stampDigest.digest().joinToString("") { "%02x".format(it) }
+        val appStamps = appPatchSourceDirs.entries
+            .joinToString(";") { (pkg, dir) -> "$pkg:${stampDir(file("src/main/java/$dir"))}" }
+        buildConfigField("String", "PATCH_SHARED_CODE_STAMP", "\"$sharedStamp\"")
+        buildConfigField("String", "PATCH_APP_CODE_STAMPS", "\"$appStamps\"")
     }
     androidResources {
         additionalParameters += arrayOf("--allow-reserved-package-id", "--package-id", "0x4b")

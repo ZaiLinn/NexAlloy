@@ -376,6 +376,15 @@ class PatchExecutor(
         synchronized(prepareLock) {
             if (prepared) return
             this.patches = selectEnabledPatches(candidates)
+            // No enabled patches means no host code is touched: skip the cold-start
+            // toast, full native index and prefetch entirely for this app.
+            if (this.patches.isEmpty()) {
+                prepared = true
+                XposedBridge.log(
+                    "NexAlloy ${lpparam.packageName}: no patches enabled, skipping prewarm"
+                )
+                return
+            }
             startupMetrics.cacheLoadMs = measureTimeMillis { loadCacheIfValid() }
             prepared = true
             if (!coldStart) return
@@ -454,6 +463,14 @@ class PatchExecutor(
                 }
                 coldPrewarmFuture
             }
+            // Nothing enabled in the module settings for this app: no host code would
+            // be touched, so do not run the index, prefetch, cache save or patch blocks.
+            if (this.patches.isEmpty()) {
+                XposedBridge.log(
+                    "NexAlloy ${lpparam.packageName}: no patches enabled, skipping initialization"
+                )
+                return
+            }
             if (coldStart) {
                 if (prewarm != null) {
                     // Bound the wait: a wedged native index must not block the host's
@@ -501,6 +518,21 @@ class PatchExecutor(
         )
     }
 
+    /**
+     * Per-app patch code stamp (BuildConfig.PATCH_APP_CODE_STAMPS is `"<pkg>:<stamp>;..."`),
+     * combined with the shared infrastructure stamp. Host apps whose patch sources are
+     * not stamped fall back to the module-wide identity and re-index on every module
+     * reinstall.
+     */
+    private fun patchCodeStamp(): String? {
+        if (BuildConfig.PATCH_APP_CODE_STAMPS.isEmpty()) return null
+        val appStamp = BuildConfig.PATCH_APP_CODE_STAMPS.split(';')
+            .firstOrNull { it.substringBefore(':') == appContext.packageName }
+            ?.substringAfter(':', "") ?: return null
+        if (appStamp.isEmpty()) return null
+        return BuildConfig.PATCH_SHARED_CODE_STAMP + ":" + appStamp
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun loadCacheIfValid() {
         // APK installation/content metadata invalidates same-version local rebuilds.
@@ -508,7 +540,8 @@ class PatchExecutor(
         val packageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
         val moduleApk = File(modulePath)
         val id = fingerprintCacheIdentity(packageInfo.lastUpdateTime, modulePath,
-            moduleApk.length(), moduleApk.lastModified(), moduleRel, BuildConfig.VERSION_CODE)
+            moduleApk.length(), moduleApk.lastModified(), moduleRel, BuildConfig.VERSION_CODE,
+            patchCodeStamp())
         val cachedId = cache.getString("id", null)
         coldStart = !canReuseFingerprintCache(DEBUG, cachedId, id)
 
