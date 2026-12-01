@@ -33,6 +33,7 @@
 | Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
 | Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
 | X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
+| Pixiv | `jp.pxv.android` | 6.205.0 (fingerprint/unit tests) |
 
 > [!TIP]
 > The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
@@ -281,12 +282,16 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 - Save videos and GIF media through the native Save menu to `Movies/X` (GIF media is provided by X as MP4). Downloads write directly to MediaStore and do not require the system Download Manager.
 - Data filtering follows the XHideAds source; host methods resolve through NexAlloy fingerprints and share one set of hooks.
 
+### Pixiv
+- **Hide ads** disables the obfuscated `!isPremium` ad gate so feed rectangle, manga/novel grid, related-works self-serve, bottom overlay banner and AppLovin interstitial ads stop loading, and keeps the bottom bar flush at the screen bottom.
+- The gate is located through the user-state class's persisted keys and disambiguated by its AppLovin-calling consumer, so the fingerprint survives app obfuscation changes. Adapted for 6.205.0 with fingerprint coverage; device verification is pending.
+
 ## Source layout
 
 Application patches live under `app/src/main/java/io/github/nexalloy/`:
 
 - `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
-- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
+- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), Pixiv (`pixiv/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
 - `AppPatchInfo.kt` registers each app's patch list. Tests mirror the application package directories under `app/src/test/java/io/github/nexalloy/`.
 
 ## Building

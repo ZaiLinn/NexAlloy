@@ -31,8 +31,26 @@ android {
     defaultConfig {
         applicationId = "io.github.zailinn.nexalloy"
         targetSdk = 37
-        versionCode = 168
-        versionName = "2.0.$versionCode"
+        // Unbounded build counter, persisted in the gitignored build-number.properties.
+        // Every APK-producing run (assemble*/package*/build) bumps it by one;
+        // versionCode stays monotonically increasing and the versionName minor
+        // component counts builds since 2.1.0 (build 170).
+        val bumpFile = rootProject.file("build-number.properties")
+        val lastBuildNumber =
+            if (bumpFile.exists()) {
+                Properties().apply { bumpFile.inputStream().use { load(it) } }["BUILD_NUMBER"].toString().toInt()
+            } else {
+                169
+            }
+        val buildsApk = gradle.startParameter.taskNames.any {
+            it.contains("assemble") || it.contains("package") || it.endsWith(":build") || it == "build"
+        }
+        val buildNumber = lastBuildNumber + if (buildsApk) 1 else 0
+        versionCode = buildNumber
+        versionName = "2.1.${buildNumber - 170}"
+        if (buildsApk) {
+            bumpFile.writeText("BUILD_NUMBER=$buildNumber\n")
+        }
         val patchVersion = Properties().apply {
             rootProject.file("morphe-patches/gradle.properties").inputStream().use { load(it) }
         }["version"]

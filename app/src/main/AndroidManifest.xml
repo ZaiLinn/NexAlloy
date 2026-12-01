@@ -19,6 +19,7 @@
         <package android:name="tv.twitch.android.app" />
         <package android:name="com.pinterest" />
         <package android:name="com.google.android.gm" />
+        <package android:name="jp.pxv.android" />
     </queries>
 
     <application

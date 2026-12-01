@@ -23,6 +23,7 @@ local.properties
 *.apkm
 *.apks
 signing.properties
+build-number.properties
 
 # Local scratch
 .vibe-debug/

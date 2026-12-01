@@ -13,6 +13,7 @@ import io.github.nexalloy.morphe.youtube.YouTubePatches
 import io.github.nexalloy.revanced.googlephotos.GooglePhotosPatches
 import io.github.nexalloy.revanced.meta.MetaPatches
 import io.github.nexalloy.revanced.meta.ThreadsPatches
+import io.github.nexalloy.revanced.pixiv.ad.PixivPatches
 
 class AppPatchInfo(val appName: String, val packageName: String, val patches: Array<Patch>)
 
@@ -29,6 +30,7 @@ val appPatchConfigurations = listOf(
     AppPatchInfo("Pinterest", "com.pinterest", PinterestPatches),
     AppPatchInfo("X", "com.twitter.android", XPatches),
     AppPatchInfo("Facebook", "com.facebook.katana", FacebookPatches),
+    AppPatchInfo("Pixiv", "jp.pxv.android", PixivPatches),
     AppPatchInfo("SCP Reader", "ca.vsong.scpreader", SCPReaderPatches),
 )
 
