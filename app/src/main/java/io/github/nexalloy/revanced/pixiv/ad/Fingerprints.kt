@@ -19,7 +19,11 @@ import org.luckypray.dexkit.query.matchers.UsingFieldMatcher
  * located through the AccountManager user-data keys it persists verbatim
  * ("isPremium", "xRestrict", "requirePolicyAgreement"); the DTO classes only
  * carry these names inside Kotlin metadata blobs, which an exact string match
- * rejects.
+ * rejects. A second structurally identical `!isPremium` provider exists on
+ * 6.205.0 (`jl4.a()`, consulted by premium-only UI instead of ad surfaces), so
+ * the gate is disambiguated by its caller: the AppLovin interstitial loader
+ * (`mw.a`) also invokes the unobfuscated `com.applovin.sdk.AppLovinSdk`
+ * entry point, which the premium-UI provider never references.
  */
 internal val pixivAdGate = findMethodDirect {
     val userState = findClass {
@@ -35,13 +39,20 @@ internal val pixivAdGate = findMethodDirect {
             returnType("boolean")
             paramTypes()
             addUsingField(
-                UsingFieldMatcher().apply {
-                    matcher = FieldMatcher()
-                        .declaredClass(userState.name)
-                        .type("boolean")
-                    usingType = UsingType.Read
-                },
+                UsingFieldMatcher()
+                    .field(
+                        FieldMatcher()
+                            .declaredClass(userState.name)
+                            .type("boolean"),
+                    )
+                    .usingType(UsingType.Read),
             )
+            addCaller {
+                addInvoke {
+                    declaredClass("com.applovin.sdk.AppLovinSdk")
+                    name("getInstance")
+                }
+            }
         }
     }.single()
 }
