@@ -286,8 +286,14 @@ class FingerprintsKtTest(val apkPath: Path) {
                         .joinToString(".")
                 }.toList().toMutableList()
 
+        // morphe hosts youtube/music/reddit; migrated apps live under revanced.
+        val appRoot = listOf(
+            "src/main/java/io/github/nexalloy/morphe/$app",
+            "src/main/java/io/github/nexalloy/revanced/$app",
+        ).firstOrNull { Files.exists(Path(it)) }
+
         val packageNames =
-            findFingerprintPackages("src/main/java/io/github/nexalloy/morphe/$app")
+            appRoot?.let { findFingerprintPackages(it) } ?: mutableListOf()
 
         // Add shared fingerprints packages.
         if (app == "youtube"  || app == "music"){

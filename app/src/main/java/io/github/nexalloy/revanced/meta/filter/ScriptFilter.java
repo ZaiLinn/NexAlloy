@@ -47,26 +47,16 @@ public final class ScriptFilter {
     /**
      * Character evidence, not a claim to infer a writer's locale or identity.
      *
-     * The OpenCC variant sets overlap heavily with Japanese kanji (shinjitai vs
-     * traditional forms share thousands of code points), so a purely set-based
-     * check would swallow almost any post that quotes Japanese names or lyrics.
-     * Japanese writing always mixes kanji with kana, so a text containing kana
-     * is treated as Japanese and never blocked by either script set.
-     */
-    /**
-     * Character evidence, not a claim to infer a writer's locale or identity.
-     *
-     * Three signals, in order of strength:
+     * Three signals:
      *  1. Kana: Japanese writing always mixes kanji with kana, so a text with kana
      *     is Japanese and never blocked (the OpenCC variant sets overlap heavily
      *     with Japanese kanji and would otherwise swallow any post quoting them).
      *  2. Script-only characters: text with simplified-only or traditional-only
-     *     characters is classified by them.
+     *     characters is classified by them; text mixing both scripts hits either
+     *     filter.
      *  3. Ambiguity: text whose Han characters are all shared by both scripts
-     *     (e.g. "打死我也不信") is literally identical in either script. Each
-     *     filter claims it unless the OTHER script's characters are present, so
-     *     with either filter enabled such posts are blocked, while clearly
-     *     opposite-script text stays with its own filter.
+     *     (e.g. "打死我也不信") is literally identical in either script, so it
+     *     carries no evidence and is never blocked by a single-sided filter.
      */
     public boolean blocks(CharSequence text, boolean blockSimplified, boolean blockTraditional) {
         if (text == null || (!blockSimplified && !blockTraditional)) return false;
@@ -81,8 +71,8 @@ public final class ScriptFilter {
         }
         if (!han) return false;
         if (blockSimplified && blockTraditional) return true;
-        if (blockSimplified) return simplifiedHit || !traditionalHit;
-        return traditionalHit || !simplifiedHit;
+        if (blockSimplified) return simplifiedHit;
+        return traditionalHit;
     }
 
     private static boolean isKana(int cp) {

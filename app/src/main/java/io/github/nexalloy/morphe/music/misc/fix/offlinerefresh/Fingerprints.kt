@@ -1,5 +1,6 @@
 package io.github.nexalloy.morphe.music.misc.fix.offlinerefresh
 
+import io.github.nexalloy.AllowAbstract
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.Opcode
 import io.github.nexalloy.morphe.fieldAccess
@@ -60,6 +61,8 @@ internal val offlineWorkerTags = findFieldDirect {
     offlineWorkerParameters().type.fields.single { it.typeName == "java.util.Set" }
 }
 
+/** Interface getter invoked reflectively on the runtime provider object; never hooked. */
+@get:AllowAbstract
 internal val offlineProviderGet = findMethodDirect {
     offlineWorkerExecutorProvider().type.methods.single {
         it.paramTypeNames.isEmpty() && it.returnTypeName == "java.lang.Object"
