@@ -197,8 +197,7 @@ kotlin {
         freeCompilerArgs.addAll(
             "-Xno-param-assertions",
             "-Xno-receiver-assertions",
-            "-Xno-call-assertions",
-            "-Xcontext-parameters"
+            "-Xno-call-assertions"
         )
         jvmTarget = JvmTarget.JVM_17
     }

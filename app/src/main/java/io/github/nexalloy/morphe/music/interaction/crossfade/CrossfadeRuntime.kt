@@ -155,7 +155,7 @@ internal class CrossfadeRuntime internal constructor(
     @Suppress("UNCHECKED_CAST")
     private fun <T : Any> wrap(host: Any?, create: (WeakReference<Any>) -> T): T? {
         if (host == null) return null
-        val cache = adapters as MutableMap<Any, Any>
+        val cache = adapters
         return synchronized(cache) {
             val existing = cache[host]
             if (existing != null) existing as T

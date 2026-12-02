@@ -49,9 +49,9 @@ internal object RepeatTrackLegacyFingerprint : Fingerprint(
  */
 internal val repeatResetMethod = findMethodDirect {
     val match = RepeatTrackFingerprint.match()
-    val enumClass = match.instructionMatches[1].instruction.fieldRef!!.declaredClass!!.descriptor
+    val enumClass = match.instructionMatches[1].instruction.fieldRef!!.declaredClass.descriptor
     val fromIndex = match.instructionMatches.last().index + 1
-    match.method.instructions!!.drop(fromIndex).firstOrNull {
+    match.method.instructions.drop(fromIndex).firstOrNull {
         val methodRef = it.methodRef ?: return@firstOrNull false
         methodRef.paramTypes.any { parameter -> parameter.descriptor == enumClass }
     }?.methodRef ?: throw NoSuchMethodException("Repeat reset call not found")
@@ -63,9 +63,9 @@ internal val repeatResetMethod = findMethodDirect {
  */
 internal val repeatOffField = findFieldDirect {
     val match = RepeatTrackFingerprint.match()
-    val enumClass = match.instructionMatches[1].instruction.fieldRef!!.declaredClass!!.descriptor
+    val enumClass = match.instructionMatches[1].instruction.fieldRef!!.declaredClass.descriptor
     val fromIndex = match.instructionMatches.last().index + 1
-    match.method.instructions!!.drop(fromIndex).firstOrNull {
+    match.method.instructions.drop(fromIndex).firstOrNull {
         it.fieldRef?.declaredClass?.descriptor == enumClass
     }?.fieldRef ?: throw NoSuchFieldException("Repeat off constant not found")
 }

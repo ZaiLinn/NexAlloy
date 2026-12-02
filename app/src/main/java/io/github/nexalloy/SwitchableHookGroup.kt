@@ -27,7 +27,7 @@ internal class SwitchableHookGroup(
             var failure: Throwable? = null
             installed.asReversed().forEach { remove ->
                 runCatching(remove).exceptionOrNull()?.let { error ->
-                    if (failure == null) failure = error else failure!!.addSuppressed(error)
+                    if (failure == null) failure = error else failure.addSuppressed(error)
                 }
             }
             try {

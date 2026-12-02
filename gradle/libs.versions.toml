@@ -1,7 +1,7 @@
 [versions]
 agp = "9.4.1"
 kotlin = "2.4.0"
-kotlin-test = "2.2.10"
+kotlin-test = "2.4.0"
 compose-bom = "2026.06.01"
 activity-compose = "1.13.0"
 dexkit = "2.3.0"

@@ -363,7 +363,7 @@ class PatchExecutor(
 
     private fun selectEnabledPatches(candidates: Array<Patch>): Array<Patch> =
         candidates.filter {
-            if (it.isToggleable) patchPreferences?.getBoolean(it.name, it.use) ?: it.use else it.use
+            if (it.isToggleable) patchPreferences.getBoolean(it.name, it.use) else it.use
         }.toTypedArray()
 
     /**

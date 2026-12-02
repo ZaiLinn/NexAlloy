@@ -38,7 +38,7 @@ internal object ShuffleOnClickFingerprint : Fingerprint(
 internal val shuffleStateGetter = findMethodDirect {
     val onClick = ShuffleOnClickFingerprint.match()
     val enumClass = ShuffleEnumFingerprint.match().method.declaredClass!!.descriptor
-    val instructions = onClick.method.instructions!!
+    val instructions = onClick.method.instructions
 
     for (i in onClick.instructionMatches.first().index - 1 downTo 0) {
         val methodRef = instructions[i].methodRef
