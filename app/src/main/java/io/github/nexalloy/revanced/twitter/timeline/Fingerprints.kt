@@ -1,12 +1,14 @@
 package io.github.nexalloy.revanced.twitter.timeline
 
 import io.github.nexalloy.morphe.Fingerprint
+import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.findFieldListDirect
 import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.getTypeNameCompat
-import io.github.nexalloy.morphe.returns
 import io.github.nexalloy.morphe.string
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.matchers.MethodMatcher
+import org.luckypray.dexkit.result.MethodData
 
 /**
  * Fingerprints for the X (Twitter) timeline item pipeline. Every anchor is a decompiled
@@ -46,6 +48,29 @@ internal object XTimelineModuleToStringFingerprint : Fingerprint(
     returnType = "Ljava/lang/String;",
     filters = listOf(string("UrtTimelineModule(innerContent=")),
 )
+
+// X 12.48 adds module metadata and secondary constructors. Resolve the constructor
+// from the timeline model and read fields in assignment order, including repeated types.
+internal val xTimelineModuleConstructor = findMethodDirect {
+    val model = XTimelineModuleToStringFingerprint.run().declaredClass!!
+    model.methods.single { method ->
+        method.name == "<init>" &&
+            method.paramTypeNames.firstOrNull() == "java.util.List" &&
+            method.moduleParameterFields().map { it.typeName } == method.paramTypeNames
+    }
+}
+
+internal val xTimelineModuleFields = findFieldListDirect {
+    xTimelineModuleConstructor().moduleParameterFields()
+}
+
+private fun MethodData.moduleParameterFields() = instructions.asSequence()
+    .filter { it.opcode in Opcode.IPUT.opCode..Opcode.IPUT_SHORT.opCode }
+    .mapNotNull { it.fieldRef }
+    .filter { it.declaredClass?.descriptor == declaredClass?.descriptor }
+    .distinctBy { it.descriptor }
+    .take(paramTypeNames.size)
+    .toList()
 
 /** The timeline module item wrapper (12.46.1: com.x.models.timelines.items.e1). */
 internal object XModuleItemToStringFingerprint : Fingerprint(

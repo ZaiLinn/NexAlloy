@@ -32,7 +32,7 @@
 | Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
 | Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
 | Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
-| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 (unit tests and selected device checks) |
+| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 and 12.48.0-prod.01 (fingerprint/unit tests and selected device checks) |
 | Pixiv | `jp.pxv.android` | 6.205.0 (fingerprint/unit tests) |
 
 > [!TIP]
@@ -281,6 +281,7 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 - Hide the Home Premium upgrade button, live/Spaces banner and live video carousel.
 - Save videos and GIF media through the native Save menu to `Movies/X` (GIF media is provided by X as MP4). Downloads write directly to MediaStore and do not require the system Download Manager.
 - Data filtering follows the XHideAds source; host methods resolve through NexAlloy fingerprints and share one set of hooks.
+- X 12.48.0 adds two metadata fields to timeline modules. The filter preserves those fields when rebuilding a module after removing items.
 
 ### Pixiv
 - **Hide ads** disables the obfuscated `!isPremium` ad gate so feed rectangle, manga/novel grid, related-works self-serve, bottom overlay banner and AppLovin interstitial ads stop loading, and keeps the bottom bar flush at the screen bottom.

@@ -141,12 +141,10 @@ internal object XTimelineFilter {
             it.name == "getId" && it.parameterCount == 0
         }?.apply { isAccessible = true }
 
-        val moduleClazz = XTimelineModuleToStringFingerprint.declaredClass
-        moduleClass = moduleClazz
-        moduleConstructor = moduleClazz.declaredConstructors.single {
-            it.parameterTypes.size == 7 && it.parameterTypes[0] == List::class.java
-        }.apply { isAccessible = true }
-        moduleFields = mapFieldsByType(moduleConstructor!!)
+        val moduleCtor = ::xTimelineModuleConstructor.constructor.apply { isAccessible = true }
+        moduleClass = moduleCtor.declaringClass
+        moduleConstructor = moduleCtor
+        moduleFields = ::xTimelineModuleFields.fieldList.onEach { it.isAccessible = true }
 
         val wrapperClazz = XModuleItemToStringFingerprint.declaredClass
         wrapperClass = wrapperClazz

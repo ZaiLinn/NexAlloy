@@ -35,6 +35,12 @@ class X12461FingerprintTest {
                 assertEquals(descriptor, actual)
             }
             assertEquals("Lcom/x/postdetail/r;->W(Lcom/x/urt/x3;)Lcom/x/urt/x3;", xCommentBoundaryMethod(bridge).descriptor)
+            val moduleConstructor = xTimelineModuleConstructor(bridge)
+            assertEquals(7, moduleConstructor.paramTypeNames.size)
+            assertEquals(
+                moduleConstructor.paramTypeNames,
+                xTimelineModuleFields(bridge).map { it.typeName },
+            )
         }
     }
 
