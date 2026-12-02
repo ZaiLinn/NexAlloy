@@ -14,7 +14,6 @@ import io.github.nexalloy.revanced.googlephotos.GooglePhotosPatches
 import io.github.nexalloy.revanced.meta.MetaPatches
 import io.github.nexalloy.revanced.meta.ThreadsPatches
 import io.github.nexalloy.revanced.pixiv.ad.PixivPatches
-
 class AppPatchInfo(val appName: String, val packageName: String, val patches: Array<Patch>)
 
 val appPatchConfigurations = listOf(

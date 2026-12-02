@@ -58,6 +58,7 @@
             android:name=".activity.AppPatchSettingsActivity"
             android:exported="false"
             android:parentActivityName=".activity.SettingsActivity"
-            android:theme="@style/SettingsTheme" />
+            android:theme="@style/SettingsTheme"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

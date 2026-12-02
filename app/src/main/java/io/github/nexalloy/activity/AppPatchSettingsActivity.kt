@@ -1,226 +1,559 @@
-@file:Suppress("DEPRECATION")
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package io.github.nexalloy.activity
 
-import android.R as AndroidR
-import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.preference.CheckBoxPreference
-import android.preference.Preference
-import android.preference.PreferenceFragment
 import android.provider.Settings
-import android.view.MenuItem
-import android.view.View
-import android.widget.Button
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.github.libxposed.service.XposedService
-import io.github.nexalloy.morphe.reddit.REDDIT_PACKAGE
-import io.github.nexalloy.morphe.reddit.REDDIT_PORT_VERSION
-import io.github.nexalloy.morphe.reddit.redditPatchesForVersion
+import io.github.nexalloy.AppPatchInfo
 import io.github.nexalloy.R
 import io.github.nexalloy.appPatchConfigurations
+import io.github.nexalloy.morphe.reddit.REDDIT_PACKAGE
+import io.github.nexalloy.morphe.reddit.REDDIT_PORT_VERSION
 
-class AppPatchSettingsActivity : Activity() {
+class AppPatchSettingsActivity : ComponentActivity(), SettingApplication.ServiceStateListener {
 
     companion object {
         const val ARGUMENT_APP_NAME = "app_name_key"
+        const val ARGUMENT_IN_SCOPE = "in_scope_key"
+        private const val STATE_UNSAVED_RESTART = "unsaved_restart"
     }
+
+    private lateinit var appPatchInfo: AppPatchInfo
+    private var remotePrefs: SharedPreferences? = null
+    private var installedPackage: PackageInfo? = null
+    private var sections by mutableStateOf(emptyList<SettingSection>())
+    private var settingsState by mutableStateOf<SettingsState?>(null)
+    private var hasUnsavedRestart by mutableStateOf(false)
+    private var inScope by mutableStateOf(true)
+    private var isInstalled by mutableStateOf(false)
+    private var versionName by mutableStateOf<String?>(null)
+    private var appIcon by mutableStateOf<ImageBitmap?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_app_patch_settings)
-
-        actionBar?.setDisplayHomeAsUpEnabled(true)
+        enableEdgeToEdge()
 
         val appName = intent.getStringExtra(ARGUMENT_APP_NAME)
-        actionBar?.title = appName
-
-        if (savedInstanceState != null) return
-        val fragment = AppPatchSettingsFragment().apply {
-            arguments = Bundle().apply {
-                putString(ARGUMENT_APP_NAME, appName)
-            }
-        }
-        fragmentManager.beginTransaction()
-            .replace(R.id.app_patch_settings_container, fragment)
-            .commit()
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == AndroidR.id.home) {
+        appPatchInfo = appPatchConfigurations.find { it.appName == appName } ?: run {
             finish()
-            return true
+            return
         }
-        return super.onOptionsItemSelected(item)
+
+        inScope = intent.getBooleanExtra(ARGUMENT_IN_SCOPE, true)
+        hasUnsavedRestart = savedInstanceState?.getBoolean(STATE_UNSAVED_RESTART) ?: false
+        refreshPackageInfo()
+
+        setContent {
+            NexAlloyTheme {
+                AppPatchSettingsScreen(
+                    appPatchInfo = appPatchInfo,
+                    appIcon = appIcon,
+                    isInstalled = isInstalled,
+                    inScope = inScope,
+                    versionName = versionName,
+                    sections = sections,
+                    state = settingsState,
+                    hasChanges = hasUnsavedRestart,
+                    onBack = { finish() },
+                    onTogglePatch = { key, checked ->
+                        val prefs = remotePrefs ?: return@AppPatchSettingsScreen
+                        val current = settingsState ?: return@AppPatchSettingsScreen
+                        writeChanges(current.withBooleans(mapOf(key to checked))) {
+                            prefs.edit().putBoolean(key, checked).apply()
+                        }
+                    },
+                    onResetDefaults = {
+                        val prefs = remotePrefs ?: return@AppPatchSettingsScreen
+                        val defaults = defaultSettingsState(appPatchInfo.availableSettings(installedPackage, prefs))
+                        writeChanges(defaults) { writeSettingsState(prefs, defaults) }
+                    },
+                    onDisableAll = {
+                        val prefs = remotePrefs ?: return@AppPatchSettingsScreen
+                        val current = settingsState ?: return@AppPatchSettingsScreen
+                        val disabled = current.copy(booleans = current.booleans.mapValues { false })
+                        writeChanges(disabled) { writeSettingsState(prefs, disabled) }
+                    },
+                    onOpenAppInfo = ::openAppInfo,
+                    onLaunchApp = ::launchApp,
+                )
+            }
+        }
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    class AppPatchSettingsFragment : PreferenceFragment(), SettingApplication.ServiceStateListener {
-
-        private var mService: XposedService? = null
-        private var boundService: XposedService? = null
-
-        override fun onStart() {
-            super.onStart()
-            SettingApplication.addServiceStateListener(this, true)
+    private inline fun writeChanges(state: SettingsState, write: () -> Unit) {
+        runCatching(write).onSuccess {
+            settingsState = state
+            hasUnsavedRestart = true
+        }.onFailure {
+            Toast.makeText(this, R.string.settings_write_failed, Toast.LENGTH_SHORT).show()
         }
+    }
 
-        override fun onStop() {
-            SettingApplication.removeServiceStateListener(this)
-            super.onStop()
+    private fun launchApp() {
+        packageManager.getLaunchIntentForPackage(appPatchInfo.packageName)?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(it)
         }
+    }
 
-        override fun onDestroyView() {
-            boundService = null
-            super.onDestroyView()
-        }
+    private fun openAppInfo() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:${appPatchInfo.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 
-        override fun onServiceStateChanged(service: XposedService?) {
-            mService = service
-            val hostActivity = activity ?: return
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_UNSAVED_RESTART, hasUnsavedRestart)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::appPatchInfo.isInitialized) return
+        refreshPackageInfo()
+        SettingApplication.addServiceStateListener(this, true)
+    }
+
+    private fun refreshPackageInfo() {
+        val pkgInfo = runCatching { packageManager.getPackageInfo(appPatchInfo.packageName, 0) }.getOrNull()
+        installedPackage = pkgInfo
+        isInstalled = pkgInfo != null
+        versionName = pkgInfo?.versionName
+        appIcon = if (pkgInfo != null) loadAppIcon(this, appPatchInfo.packageName) else null
+    }
+
+    override fun onStop() {
+        SettingApplication.removeServiceStateListener(this)
+        super.onStop()
+    }
+
+    override fun onServiceStateChanged(service: XposedService?) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             if (service == null) {
-                boundService = null
-                hostActivity.runOnUiThread {
-                    if (!hostActivity.isFinishing && !hostActivity.isDestroyed) {
-                        hostActivity.actionBar?.title = "Binder is null"
-                    }
-                }
-                return
+                remotePrefs = null
+                settingsState = null
+                return@runOnUiThread
             }
+            val prefs = runCatching { service.getRemotePreferences(appPatchInfo.packageName) }.getOrNull()
+            inScope = runCatching { appPatchInfo.packageName in service.scope }.getOrDefault(inScope)
+            remotePrefs = prefs
+            val available = appPatchInfo.availableSettings(installedPackage, prefs)
+            sections = buildSettingsSections(available)
+            settingsState = prefs?.let { runCatching { readSettingsState(available, it) }.getOrNull() }
+        }
+    }
+}
 
-            hostActivity.runOnUiThread {
-                if (!isAdded || hostActivity.isFinishing || hostActivity.isDestroyed) {
-                    return@runOnUiThread
-                }
-                val ctx = context ?: return@runOnUiThread
-                val appName = arguments?.getString(ARGUMENT_APP_NAME)
-                val appPatchInfo = appPatchConfigurations.find { it.appName == appName }
-                if (appPatchInfo == null) {
-                    hostActivity.finish()
-                    return@runOnUiThread
-                }
-                val remotePrefs = service.getRemotePreferences(appPatchInfo.packageName)
+@Composable
+private fun AppPatchSettingsScreen(
+    appPatchInfo: AppPatchInfo,
+    appIcon: ImageBitmap?,
+    isInstalled: Boolean,
+    inScope: Boolean,
+    versionName: String?,
+    sections: List<SettingSection>,
+    state: SettingsState?,
+    hasChanges: Boolean,
+    onBack: () -> Unit,
+    onTogglePatch: (String, Boolean) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDisableAll: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onLaunchApp: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
 
-                // Preserve scroll position when returning from System App Info if the service is unchanged.
-                val existingScreen = preferenceScreen
-                if (existingScreen != null && boundService === service) {
-                    for (i in 0 until existingScreen.preferenceCount) {
-                        val pref = existingScreen.getPreference(i)
-                        if (pref is CheckBoxPreference && !pref.key.isNullOrEmpty()) {
-                            pref.isChecked = remotePrefs.getBoolean(pref.key, pref.isChecked)
+    BackHandler(enabled = searchOpen) {
+        searchOpen = false
+        searchQuery = ""
+    }
+
+    val filteredSections = remember(sections, searchQuery) {
+        val query = searchQuery.trim()
+        sections.mapNotNull { section ->
+            val visibleItems = section.items.filter { item ->
+                item.title.contains(query, ignoreCase = true) ||
+                    item.description.contains(query, ignoreCase = true)
+            }
+            if (visibleItems.isEmpty()) null else section.copy(items = visibleItems)
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.imePadding(),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (searchOpen) {
+                                searchOpen = false
+                                searchQuery = ""
+                            } else {
+                                onBack()
+                            }
                         }
+                    ) {
+                        Icon(NexIcons.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                     }
-                    return@runOnUiThread
-                }
-                boundService = service
-
-                val targetPackage = appPatchInfo.packageName
-                val installedPackage = runCatching {
-                    ctx.packageManager.getPackageInfo(targetPackage, 0)
-                }.getOrNull()
-                val forceAllReddit = targetPackage == REDDIT_PACKAGE &&
-                    remotePrefs.getBoolean("force_all_reddit_patches", false)
-                val availablePatches = if (targetPackage == REDDIT_PACKAGE && installedPackage != null) {
-                    redditPatchesForVersion(installedPackage.versionName, forceAllPatches = forceAllReddit)
-                } else {
-                    appPatchInfo.patches
-                }
-                val defaultPatchStates = availablePatches.associate { it.name to it.use }
-
-                val screen = preferenceManager.createPreferenceScreen(ctx)
-
-                object : Preference(ctx) {
-                    @Deprecated("Deprecated in Java")
-                    override fun onBindView(view: View) {
-                        super.onBindView(view)
-                        view.findViewById<Button>(R.id.button_default).setOnClickListener {
-                            restoreDefaultPreferences(remotePrefs, defaultPatchStates)
+                },
+                title = {
+                    if (searchOpen) {
+                        LaunchedEffect(Unit) {
+                            searchFocusRequester.requestFocus()
                         }
-                        view.findViewById<Button>(R.id.button_none).setOnClickListener {
-                            setAllPreferences(remotePrefs, false)
-                        }
-
-                        view.findViewById<Button>(R.id.button_app_info).apply {
-                            if (installedPackage == null) visibility = View.GONE
-                            setOnClickListener {
-                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                    .setData(Uri.parse("package:${appPatchInfo.packageName}"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(intent)
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text(stringResource(R.string.settings_search_patches)) },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocusRequester),
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (appIcon != null) {
+                                Image(
+                                    bitmap = appIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(8.dp)),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Column {
+                                Text(
+                                    text = appPatchInfo.appName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (versionName != null) {
+                                    Text(
+                                        text = "v$versionName",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
-                }.apply {
-                    layoutResource = R.layout.preference_header_buttons
-                    screen.addPreference(this)
+                },
+                actions = {
+                    if (searchOpen) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(NexIcons.Close, contentDescription = stringResource(R.string.settings_clear_search))
+                            }
+                        }
+                    } else {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(NexIcons.Search, contentDescription = stringResource(R.string.settings_search_patches))
+                        }
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(NexIcons.MoreVert, contentDescription = stringResource(R.string.settings_more_options))
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings_reset_defaults)) },
+                                    enabled = state != null,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onResetDefaults()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings_disable_all)) },
+                                    enabled = state != null,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDisableAll()
+                                    },
+                                )
+                                if (isInstalled) {
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.settings_launch_app, appPatchInfo.appName)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onLaunchApp()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.settings_app_info)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onOpenAppInfo()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = hasChanges && isInstalled && inScope,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                Surface(
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                                )
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        Button(onClick = onOpenAppInfo) {
+                            Text(stringResource(R.string.settings_app_info))
+                        }
+                    }
                 }
-
-                val installedVersion = installedPackage?.versionName
-                if (targetPackage == REDDIT_PACKAGE && installedVersion != null && installedVersion != REDDIT_PORT_VERSION) {
-                    Preference(ctx).apply {
-                        summary = "Installed version: $installedVersion (verified baseline: $REDDIT_PORT_VERSION). Incompatible hooks fail closed automatically."
-                        isEnabled = false
-                        screen.addPreference(this)
+            }
+        },
+    ) { innerPadding ->
+        if (state == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_waiting_service),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                if (!inScope && isInstalled) {
+                    item(key = "not_in_scope") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_not_in_scope_banner, appPatchInfo.appName),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
                     }
                 }
 
-                for (patchInfo in availablePatches.sortedBy { it.name }) {
-                    if (!patchInfo.isToggleable) continue
-                    CheckBoxPreference(ctx).apply {
-                        key = patchInfo.name // Pref Key
-                        title = patchInfo.name
-                        summary = patchInfo.description
-                        isChecked = remotePrefs.getBoolean(patchInfo.name, patchInfo.use)
+                if (appPatchInfo.packageName == REDDIT_PACKAGE &&
+                    versionName != null && versionName != REDDIT_PORT_VERSION
+                ) {
+                    item(key = "reddit_version") {
+                        Text(
+                            text = stringResource(R.string.settings_reddit_version, versionName, REDDIT_PORT_VERSION),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 16.dp),
+                        )
+                    }
+                }
 
-                        setOnPreferenceChangeListener { _, newValue ->
-                            val enabled = newValue as Boolean
-                            remotePrefs.edit().putBoolean(key, enabled).apply()
+                if (filteredSections.isEmpty() && searchQuery.isNotBlank()) {
+                    item(key = "no_matches") {
+                        Text(
+                            text = stringResource(R.string.settings_no_matching_patches),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        )
+                    }
+                }
 
-                            val vibrator = ctx.getSystemService(Vibrator::class.java)
-                            if (vibrator?.hasVibrator() == true) {
-                                vibrator.vibrate(
-                                    VibrationEffect.createOneShot(50L, VibrationEffect.DEFAULT_AMPLITUDE)
+                filteredSections.forEach { section ->
+                    item(key = "section_${section.titleRes}") {
+                        Text(
+                            text = stringResource(section.titleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                        )
+                    }
+                    itemsIndexed(section.items, key = { _, item -> item.key }) { index, item ->
+                        val top = if (index == 0) 20.dp else 0.dp
+                        val bottom = if (index == section.items.lastIndex) 20.dp else 0.dp
+                        Surface(
+                            shape = RoundedCornerShape(top, top, bottom, bottom),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Column {
+                                if (index > 0) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                                ToggleRow(
+                                    item = item,
+                                    checked = state.bool(item.key, item.defaultValue),
+                                    onCheckedChange = { checked ->
+                                        haptic.performHapticFeedback(
+                                            if (checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+                                        )
+                                        onTogglePatch(item.key, checked)
+                                    },
                                 )
                             }
-                            true
                         }
-                        screen.addPreference(this)
                     }
                 }
 
-                preferenceScreen = screen
-            }
-        }
-
-        fun setAllPreferences(prefs: SharedPreferences, enable: Boolean) {
-            if (!isAdded) return
-            val editor = prefs.edit()
-            for (i in 0 until preferenceScreen.preferenceCount) {
-                val preference = preferenceScreen.getPreference(i)
-                if (preference is CheckBoxPreference) {
-                    preference.isChecked = enable
-                    editor.putBoolean(preference.key, enable)
+                item(key = "bottom_pad") {
+                    Spacer(Modifier.height(24.dp))
                 }
             }
-            editor.apply()
         }
+    }
+}
 
-        fun restoreDefaultPreferences(prefs: SharedPreferences,defaultPatchStates: Map<String, Boolean>) {
-            if (!isAdded) return
-            val editor = prefs.edit()
-            for (i in 0 until preferenceScreen.preferenceCount) {
-                val preference = preferenceScreen.getPreference(i)
-                if (preference is CheckBoxPreference) {
-                    preference.isChecked =
-                        defaultPatchStates[preference.key] ?: preference.isChecked
-                    editor.putBoolean(preference.key, preference.isChecked)
-                }
+@Composable
+private fun ToggleRow(
+    item: PatchToggle,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            if (item.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            editor.apply()
         }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+        )
     }
 }

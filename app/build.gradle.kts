@@ -11,6 +11,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.protobuf)
 }
 
@@ -131,7 +132,10 @@ android {
             }
         }
     }
-    buildFeatures.buildConfig = true
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -228,7 +232,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.fuel)
     implementation(platform(libs.okhttp.bom))
-    testImplementation(kotlin("test-junit5"))
+    testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.junit.jupiter.params)
     testImplementation(libs.jadx.core)
     testImplementation(libs.slf4j.simple)
@@ -246,6 +250,11 @@ dependencies {
     implementation(libs.collections4)
     implementation(libs.lang3)
     implementation(libs.hiddenapibypass)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
 }
 
 protobuf {
