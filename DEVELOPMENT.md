@@ -139,6 +139,32 @@ need to validate the sequence even for a single candidate.
 
 Shared extension code lives in [morphe-patches/extensions](morphe-patches/extensions) and is organized into modules by app.
 
+### Module Settings (Compose)
+
+The module's own settings UI is Jetpack Compose; there are no XML preference
+screens anymore. Two activities render the UI ([SettingsActivity.kt](app/src/main/java/io/github/nexalloy/activity/SettingsActivity.kt)
+for the app list, [AppPatchSettingsActivity.kt](app/src/main/java/io/github/nexalloy/activity/AppPatchSettingsActivity.kt)
+per app), and [SettingsSchema.kt](app/src/main/java/io/github/nexalloy/activity/SettingsSchema.kt)
+holds the data model:
+
+- `AppPatchInfo.userPatches()` lists the toggleable patches of an app; each
+  toggle's preference key is the **patch name**, with the patch's `use` value
+  as the default.
+- `SettingSection` / `PatchToggle` describe what Compose renders; the UI is a
+  pure function of `SettingsState`, and `readSettingsState` re-reads it from
+  `SharedPreferences` after every mutation.
+- Reddit resolves its version-specific patch set through
+  `availableSettings(installedPackage, prefs)` before building the schema.
+
+At runtime, [PatchExecutor.kt](app/src/main/java/io/github/nexalloy/PatchExecutor.kt)
+reads the same keys via `xposed.getRemotePreferences(packageName)` in
+`selectEnabledPatches`. Keep the schema and the executor in sync: a patch
+only appears in the UI when `isToggleable` is set.
+
+This UI is separate from the ReVanced-style **in-host** settings that some
+patches (YouTube Music) inject into the host app; those still use
+`PreferenceScreen` and the `addresources` conventions described below.
+
 ## Unit Testing
 
 Place original APKs in `app/binaries/` and prefix their filenames with the
