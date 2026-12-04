@@ -5,6 +5,16 @@ import android.view.View
 import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
+import io.github.nexalloy.revanced.pixiv.PixivAiWorkFlagger
+import io.github.nexalloy.revanced.pixiv.PixivBrowseHistory
+import io.github.nexalloy.revanced.pixiv.PixivDownloader
+import io.github.nexalloy.revanced.pixiv.PixivEnhancedViewer
+import io.github.nexalloy.revanced.pixiv.PixivNovelTextCopy
+import io.github.nexalloy.revanced.pixiv.PixivOledTheme
+import io.github.nexalloy.revanced.pixiv.PixivPopularSearchTrial
+import io.github.nexalloy.revanced.pixiv.PixivPopularSearchUnlock
+import io.github.nexalloy.revanced.pixiv.PixivPremiumUnlock
+import io.github.nexalloy.revanced.pixiv.PixivSearchRanking
 import io.github.nexalloy.revanced.pixiv.search.PixivUnlockPopularSort
 
 val PixivHideAds = patch(
@@ -33,4 +43,17 @@ val PixivHideAds = patch(
     XposedBridge.log("NexAlloy Pixiv: ad gate disabled (feed, grid, overlay, interstitial)")
 }
 
-val PixivPatches = arrayOf(PixivHideAds, PixivUnlockPopularSort)
+val PixivPatches = arrayOf(
+    PixivHideAds,
+    PixivUnlockPopularSort,
+    PixivAiWorkFlagger,
+    PixivBrowseHistory,
+    PixivDownloader,
+    PixivEnhancedViewer,
+    PixivNovelTextCopy,
+    PixivOledTheme,
+    PixivPopularSearchTrial,
+    PixivPopularSearchUnlock,
+    PixivPremiumUnlock,
+    PixivSearchRanking,
+)

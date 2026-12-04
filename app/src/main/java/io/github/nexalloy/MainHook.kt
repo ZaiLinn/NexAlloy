@@ -15,6 +15,8 @@ import io.github.nexalloy.morphe.reddit.REDDIT_PACKAGE
 import io.github.nexalloy.morphe.reddit.isModernRedditVersion
 import io.github.nexalloy.morphe.reddit.redditPatchesForVersion
 import io.github.nexalloy.morphe.resourceMappings
+import io.github.nexalloy.revanced.twitch.TWITCH_PACKAGE
+import io.github.nexalloy.revanced.twitch.installTwitchAnalyticsStartup
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainHook : XposedModule() {
@@ -90,6 +92,9 @@ class MainHook : XposedModule() {
                     PatchExecutor(candidate, param, this@MainHook)
                 }.onSuccess { executor ->
                     prewarmedExecutor = executor
+                    if (param.packageName == TWITCH_PACKAGE) {
+                        runCatching { executor.installTwitchAnalyticsStartup() }.onFailure { XposedBridge.log(it) }
+                    }
                     runCatching { executor.prewarmIfColdAsync(patches) }
                         .onFailure { XposedBridge.log(it) }
                 }.onFailure { XposedBridge.log(it) }

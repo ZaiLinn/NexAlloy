@@ -62,24 +62,38 @@ android {
         // the shared patch/fingerprint infrastructure. The runtime fingerprint cache
         // reuses a host app's results across module updates unless that app's stamp
         // (or the shared stamp) changed, so only code-touched apps re-index.
+        // A host app's patch sources may span several source directories (e.g. Instagram
+        // keeps its shared Meta patches and its app-specific patches apart), so each
+        // package maps to a list of directories stamped together.
         val appPatchSourceDirs = mapOf(
-            "com.google.android.youtube" to "io/github/nexalloy/morphe/youtube",
-            "com.google.android.apps.youtube.music" to "io/github/nexalloy/morphe/music",
-            "com.reddit.frontpage" to "io/github/nexalloy/morphe/reddit",
-            "com.google.android.apps.photos" to "io/github/nexalloy/revanced/googlephotos",
-            "com.google.android.gm" to "io/github/nexalloy/revanced/gmail",
-            "com.instagram.android" to "io/github/nexalloy/revanced/meta",
-            "com.instagram.barcelona" to "io/github/nexalloy/revanced/meta",
-            "com.tumblr" to "io/github/nexalloy/revanced/tumblr",
-            "tv.twitch.android.app" to "io/github/nexalloy/revanced/twitch",
-            "com.pinterest" to "io/github/nexalloy/revanced/pinterest",
-            "com.twitter.android" to "io/github/nexalloy/revanced/twitter",
-            "com.facebook.katana" to "io/github/nexalloy/revanced/facebook",
-            "jp.pxv.android" to "io/github/nexalloy/revanced/pixiv",
-            "ca.vsong.scpreader" to "io/github/nexalloy/revanced/scpreader",
+            "com.google.android.youtube" to listOf("io/github/nexalloy/morphe/youtube"),
+            "com.google.android.apps.youtube.music" to listOf("io/github/nexalloy/morphe/music"),
+            "com.reddit.frontpage" to listOf("io/github/nexalloy/morphe/reddit"),
+            "com.google.android.apps.photos" to listOf("io/github/nexalloy/revanced/googlephotos"),
+            "com.google.android.gm" to listOf("io/github/nexalloy/revanced/gmail"),
+            "com.instagram.android" to listOf(
+                "io/github/nexalloy/revanced/meta",
+                "io/github/nexalloy/revanced/instagram",
+            ),
+            "com.instagram.barcelona" to listOf(
+                "io/github/nexalloy/revanced/meta",
+                "io/github/nexalloy/revanced/threads",
+            ),
+            "com.tumblr" to listOf("io/github/nexalloy/revanced/tumblr"),
+            "tv.twitch.android.app" to listOf("io/github/nexalloy/revanced/twitch"),
+            "com.pinterest" to listOf("io/github/nexalloy/revanced/pinterest"),
+            "com.twitter.android" to listOf("io/github/nexalloy/revanced/twitter"),
+            "com.facebook.katana" to listOf("io/github/nexalloy/revanced/facebook"),
+            "com.linkedin.android" to listOf("io/github/nexalloy/revanced/linkedin"),
+            "jp.pxv.android" to listOf("io/github/nexalloy/revanced/pixiv"),
+            "ca.vsong.scpreader" to listOf("io/github/nexalloy/revanced/scpreader"),
+            "com.imdb.mobile" to listOf("io/github/nexalloy/revanced/imdb"),
+            "org.wikipedia" to listOf("io/github/nexalloy/revanced/wikipedia"),
+            "com.quora.android" to listOf("io/github/nexalloy/revanced/quora"),
+            "easy.sudoku.puzzle.solver.free" to listOf("io/github/nexalloy/revanced/sudoku"),
         )
         val sourceRoot = file("src/main/java")
-        val appDirPaths = appPatchSourceDirs.values.toSet()
+        val appDirPaths = appPatchSourceDirs.values.flatten().toSet()
         val stampDigest = MessageDigest.getInstance("SHA-256")
         fun stampDir(dir: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -103,7 +117,9 @@ android {
         }
         val sharedStamp = stampDigest.digest().joinToString("") { "%02x".format(it) }
         val appStamps = appPatchSourceDirs.entries
-            .joinToString(";") { (pkg, dir) -> "$pkg:${stampDir(file("src/main/java/$dir"))}" }
+            .joinToString(";") { (pkg, dirs) ->
+                "$pkg:" + dirs.joinToString(",") { dir -> stampDir(file("src/main/java/$dir")) }
+            }
         buildConfigField("String", "PATCH_SHARED_CODE_STAMP", "\"$sharedStamp\"")
         buildConfigField("String", "PATCH_APP_CODE_STAMPS", "\"$appStamps\"")
     }

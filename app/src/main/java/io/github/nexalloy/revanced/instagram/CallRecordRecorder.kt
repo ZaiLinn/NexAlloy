@@ -1,0 +1,896 @@
+// Adapted from SysAdminDoc/HushGram (GPL-3.0):
+// extensions/instagram/src/main/java/app/hushgram/extension/instagram/download/CallRecorder.java
+// and CallAudioSink.java (call recording engine: sinks, resampling, AAC encode, MediaStore publish).
+// Runtime-hook port for NexAlloy: the bytecode patch made the extension sink extend
+// Instagram's com.facebook.rsys.audio.gen.AudioSourceSink; here the Kotlin sink subclass
+// extends the compileOnly stub, which resolves to the host class at runtime.
+package io.github.nexalloy.revanced.instagram
+
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.provider.MediaStore
+import app.morphe.extension.shared.Logger
+import app.morphe.extension.shared.Utils
+import com.facebook.rsys.audio.frame.gen.AudioFrame
+import com.facebook.rsys.audio.gen.AudioEncodedPacket
+import com.facebook.rsys.audio.gen.AudioSourceSink
+import java.io.File
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Locale
+
+/**
+ * One person's sound on a call: the engine hands every decoded frame of that
+ * person's stream to [onFrame]; the other engine callbacks do nothing.
+ */
+internal class CallRecordAudioSink internal constructor(val track: CallRecordTrack) : AudioSourceSink() {
+    override fun onFrame(frame: AudioFrame?) {
+        if (frame != null) CallRecordEngine.frame(track, frame)
+    }
+
+    override fun onEncodedPacket(packet: AudioEncodedPacket?) {
+    }
+
+    override fun onPositionUpdate(x: Float, y: Float, z: Float) {
+    }
+}
+
+/**
+ * The call recording engine. The patch hands the engine's audio API and each call
+ * state to [onAudioApi]/[onCallModel]; the pill starts and stops a [CallRecordRecording],
+ * which adds one sink per person to the engine's addSink, mixes the frames at
+ * [RATE] mono and encodes AAC into an .m4a published to MediaStore.
+ */
+internal object CallRecordEngine {
+    /** The engine's stream type for a person's ordinary sound. */
+    const val DEFAULT_STREAM = 1
+
+    /** The file's sample rate, mono. */
+    const val RATE = 48_000
+
+    /** What a person's queue holds before it's mixed: 60 ms. */
+    const val PRIME = RATE * 60 / 1000
+
+    /** A queue past half a second runs behind the mix and is cut back to [KEEP]. */
+    const val BACKLOG = RATE / 2
+    const val KEEP = RATE / 10
+
+    /** How long without a frame from anyone ends the recording. */
+    const val QUIET_MS = 5_000L
+    const val MIX_MS = 20L
+    const val LOOK_MS = 1_000L
+    const val BIT_RATE = 64_000
+    const val ENCODER_WAIT_US = 10_000L
+
+    /** A scratch file older than this is a recording the app didn't live to save. */
+    const val LEFTOVER_MS = 6L * 60L * 60L * 1000L
+
+    /** A mark left down while the engine takes a recording's sinks; a crash guard. */
+    const val STARTING_MARK = "nexalloy-call-recorder-starting"
+
+    /** How long after the engine takes a sink a crash still counts as the sink's. */
+    const val MARK_MS = 3_000L
+
+    /** The call engine's audio API, the latest made. Weak, so the engine goes when Instagram lets it. */
+    private var engineAudio = WeakReference<Any>(null)
+
+    /** The latest state of a call the engine made. */
+    @Volatile
+    private var latestModel: Any? = null
+
+    /** The recording going on, touched on the main thread only. */
+    private var recording: CallRecordRecording? = null
+
+    /** Recording refused for this process after the last recording's start closed Instagram. */
+    @Volatile
+    var disabledByPreviousCrash = false
+        private set
+
+    private var main: Handler? = null
+
+    /** Called as the call engine makes its audio API. Never throws. */
+    fun onAudioApi(api: Any?) {
+        if (api != null) engineAudio = WeakReference(api)
+    }
+
+    /** Called as the call engine makes each state of a call. Never throws. */
+    fun onCallModel(model: Any?) {
+        if (model != null) latestModel = model
+    }
+
+    /** Whether a recording is going on (the pill reads this on the main thread). */
+    fun isRecording(): Boolean = recording != null
+
+    /** The recording going on's length so far, for the pill. */
+    fun recordedMs(): Long = recording?.recordedMs() ?: 0L
+
+    private fun main(): Handler {
+        var handler = main
+        if (handler == null) {
+            handler = Handler(Looper.getMainLooper())
+            main = handler
+        }
+        return handler
+    }
+
+    /** Left-over start mark from a run the call engine closed: block recording for this process. */
+    fun checkCrashMark(context: Context) {
+        try {
+            val mark = startingMark(context) ?: return
+            if (mark.exists()) {
+                if (mark.delete()) {
+                    disabledByPreviousCrash = true
+                    Logger.printInfo {
+                        "Record calls: the last recording's start closed Instagram; recording is disabled until the next restart"
+                    }
+                } else {
+                    Logger.printInfo { "Record calls: the start mark stayed behind" }
+                }
+            }
+        } catch (t: Throwable) {
+            Logger.printException({ "Record calls: crash mark check failed" }, t)
+        }
+    }
+
+    /** Puts the mark down while [starting], and takes it away otherwise. Never throws. */
+    fun markStarting(context: Context, starting: Boolean) {
+        try {
+            val mark = startingMark(context) ?: return
+            if (starting) {
+                if (!mark.exists()) mark.createNewFile()
+            } else {
+                if (mark.exists()) mark.delete()
+            }
+        } catch (t: Throwable) {
+            Logger.printException({ "Record calls: start mark failed" }, t)
+        }
+    }
+
+    private fun startingMark(context: Context): File? {
+        return try {
+            val folder = context.getNoBackupFilesDir() ?: return null
+            File(folder, STARTING_MARK)
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /** Starts or stops the recording, from the record pill on the main thread. */
+    fun toggle(context: Context) {
+        val current = recording
+        if (current != null) {
+            recording = null
+            current.end(true)
+        } else {
+            start(context)
+        }
+    }
+
+    private fun start(context: Context) {
+        val app = context.applicationContext
+        val api = engineAudio.get()
+        val model = latestModel
+        var people: List<CallRecordPerson> = emptyList()
+        var why: String? = null
+        when {
+            api == null -> why = "the call engine's audio isn't known"
+            model == null -> why = "no call is known"
+            disabledByPreviousCrash -> why = "recording is disabled for this launch"
+            else -> {
+                try {
+                    people = people(model)
+                    if (people.isEmpty()) why = "the call names nobody"
+                } catch (t: Throwable) {
+                    why = "the call's people couldn't be read: $t"
+                }
+            }
+        }
+        if (why != null) {
+            Logger.printInfo { "Record calls: not recording: $why" }
+            toast(app, "无法开始录制本次通话", "Couldn't start recording this call")
+            return
+        }
+        val started = CallRecordRecording(app, api ?: return, people)
+        recording = started
+        started.begin()
+    }
+
+    /** From the recorder's thread: [ending] is over, so the pill goes back to Record. */
+    internal fun over(ending: CallRecordRecording) {
+        main().post {
+            if (recording !== ending) return@post
+            recording = null
+        }
+    }
+
+    /** Adds anyone who joined the call after the recording started. Never throws on its own. */
+    @Throws(ReflectiveOperationException::class)
+    internal fun joinLate(recording: CallRecordRecording) {
+        val model = latestModel ?: return
+        for (person in people(model)) recording.join(person)
+    }
+
+    internal fun toast(context: Context, chinese: String, english: String) {
+        val language = context.resources.configuration.locales[0].language
+        Utils.showToastShort(if (language == "zh") chinese else english)
+    }
+
+    // The engine's frames.
+
+    /** A frame for [track], from its sink on the engine's audio thread. Never throws. */
+    internal fun frame(track: CallRecordTrack, frame: Any) {
+        if (track.closed) return
+        try {
+            val metadata = metadataCall.on(frame) ?: return
+            val rate = (rateCall.on(metadata) as? Number)?.toInt() ?: return
+            val channels = (channelsCall.on(metadata) as? Number)?.toInt() ?: return
+            val samples = (samplesCall.on(metadata) as? Number)?.toInt() ?: return
+            val total = shortsToRead(rate, channels, samples)
+            if (total <= 0) {
+                track.odd(rate, channels, samples)
+                return
+            }
+            var pcm: ShortArray? = null
+            if (!(mutedCall.on(metadata) as? Boolean ?: false)) {
+                val data = audioDataCall.on(frame) ?: return
+                pcm = shortsCall.on(data, total) as? ShortArray ?: return
+            }
+            track.push(rate, channels, pcm, total)
+        } catch (t: Throwable) {
+            track.failed(t)
+        }
+    }
+
+    /**
+     * How many samples a frame holds, all channels together, or 0 for one that's no
+     * 10 ms frame of sound. The engine's count is per channel for a 10 ms frame of
+     * more than one, and the whole buffer otherwise.
+     */
+    internal fun shortsToRead(rate: Int, channels: Int, samples: Int): Int {
+        if (rate < 8_000 || rate > 96_000 || channels < 1 || channels > 8 || samples < 1) return 0
+        val total = if (channels > 1 && samples == rate / 100) samples * channels else samples
+        return if (total > rate / 10 * channels) 0 else total
+    }
+
+    /** [length] mono samples from interleaved [pcm] of [channels], as -1 to 1; silence where there's none. */
+    internal fun downmix(pcm: ShortArray?, length: Int, channels: Int, into: FloatArray) {
+        if (pcm == null) {
+            java.util.Arrays.fill(into, 0, length, 0f)
+            return
+        }
+        val have = pcm.size / channels
+        val scale = 32768f * channels
+        for (index in 0 until length) {
+            if (index >= have) {
+                into[index] = 0f
+                continue
+            }
+            var sum = 0
+            for (channel in 0 until channels) sum += pcm[index * channels + channel]
+            into[index] = sum / scale
+        }
+    }
+
+    /** A mixed sample as 16-bit, held to full scale. */
+    internal fun clip(value: Float): Short {
+        if (value >= 1f) return Short.MAX_VALUE
+        if (value <= -1f) return (-Short.MAX_VALUE).toShort()
+        return Math.round(value * Short.MAX_VALUE).toShort()
+    }
+
+    /**
+     * One of the engine's frame methods, found once on the class that declares it:
+     * the engine hands frames of its own proxy classes, each overriding its abstract parent.
+     */
+    private class Call(val name: String, val parameters: Array<Class<*>>) {
+        @Volatile
+        private var method: Method? = null
+
+        @Throws(ReflectiveOperationException::class)
+        fun on(target: Any, vararg arguments: Any?): Any? {
+            var known = method
+            if (known == null || !known.declaringClass.isInstance(target)) {
+                known = topmost(target.javaClass, name, *parameters)
+                method = known
+            }
+            return known.invoke(target, *arguments)
+        }
+    }
+
+    private val metadataCall = Call("getMetadata", emptyArray())
+    private val audioDataCall = Call("getAudioData", emptyArray())
+    private val rateCall = Call("getSampleRate", emptyArray())
+    private val channelsCall = Call("getNumberOfChannels", emptyArray())
+    private val samplesCall = Call("getNumberOfSamples", emptyArray())
+    private val mutedCall = Call("getIsMuted", emptyArray())
+    private val shortsCall = Call("getAudioData", arrayOf(Int::class.javaPrimitiveType!!))
+
+    /**
+     * The public [name] declared highest above [type], so one lookup serves every
+     * subclass of the engine's proxy classes.
+     */
+    @Throws(NoSuchMethodException::class)
+    internal fun topmost(type: Class<*>, name: String, vararg parameters: Class<*>): Method {
+        var found: Method? = null
+        var at: Class<*>? = type
+        while (at != null && at != Any::class.java) {
+            try {
+                val declared = at.getDeclaredMethod(name, *parameters)
+                if (Modifier.isPublic(declared.modifiers)) found = declared
+            } catch (_: NoSuchMethodException) {
+                // Declared further up, or not at all.
+            }
+            at = at.superclass
+        }
+        return found ?: throw NoSuchMethodException(type.name + "." + name)
+    }
+
+    /** The audio API's addSink or removeSink: (String id, int stream type, the engine's sink). */
+    @Throws(NoSuchMethodException::class)
+    internal fun sinkMethod(api: Any, name: String, sink: Any): Method {
+        for (method in api.javaClass.methods) {
+            val takes = method.parameterTypes
+            if (method.name == name && takes.size == 3 && takes[0] == String::class.java &&
+                takes[1] == Int::class.javaPrimitiveType && takes[2].isInstance(sink)
+            ) {
+                method.isAccessible = true
+                return method
+            }
+        }
+        throw NoSuchMethodException(api.javaClass.name + "." + name)
+    }
+
+    // The call's people.
+
+    /** You, then everyone else on the call, each once; the engine's service participant isn't a person. */
+    @Throws(ReflectiveOperationException::class)
+    internal fun people(model: Any): List<CallRecordPerson> {
+        val people = ArrayList<CallRecordPerson>()
+        val seen = HashSet<String>()
+        addPerson(people, seen, field(model, "selfParticipant"), true)
+        val others = field(model, "remoteParticipants")
+        if (others is List<*>) {
+            for (participant in ArrayList(others)) {
+                addPerson(people, seen, participant, false)
+            }
+        }
+        return people
+    }
+
+    @Throws(ReflectiveOperationException::class)
+    private fun addPerson(people: MutableList<CallRecordPerson>, seen: MutableSet<String>, participant: Any?, self: Boolean) {
+        if (participant == null || field(participant, "isService") as? Boolean == true) return
+        val id = field(participant, "userId") as? String
+        if (id.isNullOrEmpty() || !seen.add(id)) return
+        val name = field(participant, "username") as? String
+        people.add(CallRecordPerson(id, name?.takeIf { it.isNotEmpty() }, self))
+    }
+
+    @Throws(ReflectiveOperationException::class)
+    private fun field(owner: Any, name: String): Any? {
+        return owner.javaClass.getField(name).get(owner)
+    }
+
+    /** A new scratch file for a recording, clearing ones older recordings left. */
+    @Throws(java.io.IOException::class)
+    internal fun scratch(app: Context): File {
+        val folder = File(app.cacheDir, "nexalloy-calls")
+        if (!folder.mkdirs() && !folder.isDirectory) throw java.io.IOException("no scratch folder")
+        val old = folder.listFiles()
+        val now = System.currentTimeMillis()
+        if (old != null) {
+            for (leftover in old) {
+                if (now - leftover.lastModified() > LEFTOVER_MS) leftover.delete()
+            }
+        }
+        return File(folder, "call-$now.m4a")
+    }
+
+    /** Publishes the finished recording to MediaStore, answering the saved file's size, or -1. */
+    internal fun publish(app: Context, file: File, username: String?): Long {
+        val resolver = app.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, buildName(username))
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Instagram/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw java.io.IOException("MediaStore insert failed")
+        var destination: Uri? = uri
+        try {
+            resolver.openOutputStream(uri, "w")?.use { out ->
+                file.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+            } ?: throw java.io.IOException("MediaStore output unavailable")
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) != 1) {
+                throw java.io.IOException("MediaStore publish failed")
+            }
+            destination = null
+            return file.length()
+        } finally {
+            destination?.let { runCatching { resolver.delete(it, null, null) } }
+        }
+    }
+
+    private fun buildName(username: String?): String {
+        val who = username?.replace(Regex("[^a-zA-Z0-9_-]"), "_")?.take(40)
+        return if (who.isNullOrEmpty()) {
+            "IG_call_${System.currentTimeMillis()}.m4a"
+        } else {
+            "IG_call_${who}_${System.currentTimeMillis()}.m4a"
+        }
+    }
+}
+
+/** One of the call's people: the engine's stream id, a name for the file, and whether it's you. */
+internal class CallRecordPerson(val id: String, val username: String?, val self: Boolean)
+
+/**
+ * Linear resampling to [CallRecordEngine.RATE], carried across frames: the position runs
+ * in steps of the input rate over a 48 kHz grid, so no frame boundary drifts, and the last
+ * sample of a frame leads into the next.
+ */
+internal class CallRecordResampler {
+    private var rate = 0
+    private var at = 0L
+    private var last = 0f
+    private var started = false
+
+    /** The most samples [length] at [rate] makes. */
+    internal fun most(length: Int, rate: Int): Int = (length.toLong() * CallRecordEngine.RATE / rate).toInt() + 2
+
+    internal fun process(input: FloatArray, length: Int, rate: Int, out: FloatArray): Int {
+        if (length <= 0 || rate <= 0) return 0
+        if (rate != this.rate) {
+            this.rate = rate
+            at = 0L
+            started = false
+        }
+        var count = 0
+        val end = (length - 1).toLong() * CallRecordEngine.RATE
+        while (at <= end) {
+            val whole = Math.floorDiv(at, CallRecordEngine.RATE.toLong())
+            val index = whole.toInt()
+            val part = (at - whole * CallRecordEngine.RATE).toFloat() / CallRecordEngine.RATE
+            val from = if (index < 0) (if (started) last else input[0]) else input[index]
+            val to = if (index + 1 < length) input[index + 1] else input[length - 1]
+            out[count++] = from + (to - from) * part
+            at += rate.toLong()
+        }
+        at -= length.toLong() * CallRecordEngine.RATE
+        last = input[length - 1]
+        started = true
+        return count
+    }
+}
+
+/**
+ * One person's frames, at [CallRecordEngine.RATE] mono, waiting for the mix. The engine's
+ * thread pushes them and the recorder's takes them, so both go through this lock.
+ */
+internal class CallRecordTrack(val id: String) {
+    val sink = CallRecordAudioSink(this)
+    private val resampler = CallRecordResampler()
+    private val queue = FloatArray(CallRecordEngine.RATE * 2)
+    private var head = 0
+    private var size = 0
+    private var primed = false
+    private var mono = FloatArray(0)
+    private var made = FloatArray(0)
+
+    @Volatile
+    var frames = 0L
+        private set
+
+    @Volatile
+    var heardAt = 0L
+        private set
+
+    @Volatile
+    var closed = false
+
+    private var reportedOdd = false
+    private var reportedFailure = false
+
+    @Synchronized
+    fun push(rate: Int, channels: Int, pcm: ShortArray?, total: Int) {
+        val length = total / channels
+        if (length <= 0) return
+        if (mono.size < length) mono = FloatArray(length)
+        CallRecordEngine.downmix(pcm, length, channels, mono)
+        val most = resampler.most(length, rate)
+        if (made.size < most) made = FloatArray(most)
+        val count = resampler.process(mono, length, rate, made)
+        for (index in 0 until count) {
+            if (size == queue.size) {
+                head = (head + 1) % queue.size
+                size--
+            }
+            queue[(head + size) % queue.size] = made[index]
+            size++
+        }
+        frames++
+        heardAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Whether this person has sound ready to mix. */
+    @Synchronized
+    fun ready(): Boolean = primed || size >= CallRecordEngine.PRIME
+
+    /**
+     * Adds up to [length] of this person's samples into [mix]. A queue fills to
+     * [CallRecordEngine.PRIME] before it's mixed, and one that runs dry leaves the
+     * rest silent and fills again.
+     */
+    @Synchronized
+    fun take(mix: FloatArray, length: Int) {
+        if (!primed) {
+            if (size < CallRecordEngine.PRIME) return
+            primed = true
+        }
+        if (size > CallRecordEngine.BACKLOG) {
+            val drop = size - CallRecordEngine.KEEP
+            head = (head + drop) % queue.size
+            size -= drop
+        }
+        val count = minOf(length, size)
+        for (index in 0 until count) {
+            mix[index] += queue[(head + index) % queue.size]
+        }
+        head = (head + count) % queue.size
+        size -= count
+        if (count < length) primed = false
+    }
+
+    internal fun odd(rate: Int, channels: Int, samples: Int) {
+        if (reportedOdd) return
+        reportedOdd = true
+        Logger.printInfo {
+            "Record calls: skipped a frame of $samples samples, $channels channels at $rate Hz"
+        }
+    }
+
+    internal fun failed(failure: Throwable) {
+        if (reportedFailure) return
+        reportedFailure = true
+        Logger.printException({ "Record calls: couldn't read a call frame" }, failure)
+    }
+}
+
+/**
+ * One recording: its people's sinks, the mix and the encoder, all on its own thread.
+ */
+internal class CallRecordRecording(
+    private val app: Context,
+    private val api: Any,
+    private val people: List<CallRecordPerson>,
+) {
+    private val since = SystemClock.elapsedRealtime()
+    private val thread = HandlerThread("NexAlloy CallRecorder", Process.THREAD_PRIORITY_AUDIO)
+    private val handler: Handler
+    private val tracks = ArrayList<CallRecordTrack>()
+    private val mix = FloatArray(CallRecordEngine.RATE / 10)
+    private val pcm = ShortArray(CallRecordEngine.RATE / 10)
+
+    @Volatile
+    private var written = 0L
+
+    private var encoder: CallRecordEncoder? = null
+    private var file: File? = null
+    private var ended = false
+    private var username: String? = null
+    private var markedAt = -1L
+
+    init {
+        thread.start()
+        handler = Handler(thread.looper)
+    }
+
+    fun recordedMs(): Long = written * 1000L / CallRecordEngine.RATE
+
+    fun begin() {
+        handler.post(::open)
+    }
+
+    fun end(save: Boolean) {
+        handler.post { close(save) }
+    }
+
+    private fun open() {
+        try {
+            val scratch = CallRecordEngine.scratch(app)
+            file = scratch
+            encoder = CallRecordEncoder(scratch)
+            for (person in people) join(person)
+            if (tracks.isEmpty()) throw IllegalStateException("the engine took no sink")
+            Logger.printInfo { "Record calls: recording ${tracks.size} of ${people.size} people" }
+            handler.postDelayed(mixing, CallRecordEngine.MIX_MS)
+            handler.postDelayed(looking, CallRecordEngine.LOOK_MS)
+        } catch (t: Throwable) {
+            Logger.printException({ "Record calls: couldn't start recording" }, t)
+            CallRecordEngine.toast(app, "无法开始录制本次通话", "Couldn't start recording this call")
+            close(false)
+        }
+    }
+
+    /** A sink for [person], unless they have one. One the engine refuses is logged and skipped. */
+    internal fun join(person: CallRecordPerson) {
+        for (track in tracks) if (track.id == person.id) return
+        if (username == null && !person.self) username = person.username
+        val track = CallRecordTrack(person.id)
+        try {
+            CallRecordEngine.markStarting(app, true)
+            markedAt = SystemClock.elapsedRealtime()
+            CallRecordEngine.sinkMethod(api, "addSink", track.sink).invoke(api, person.id, CallRecordEngine.DEFAULT_STREAM, track.sink)
+            tracks.add(track)
+        } catch (t: Throwable) {
+            track.closed = true
+            Logger.printException({ "Record calls: the engine refused a sink for ${if (person.self) "you" else "a person on the call"}" }, t)
+        }
+    }
+
+    private val mixing = object : Runnable {
+        override fun run() {
+            if (ended) return
+            if (markedAt >= 0L && SystemClock.elapsedRealtime() - markedAt > CallRecordEngine.MARK_MS) {
+                markedAt = -1L
+                CallRecordEngine.markStarting(app, false)
+            }
+            try {
+                mixDue()
+            } catch (t: Throwable) {
+                Logger.printException({ "Record calls: the mix stopped" }, t)
+                close(true)
+                return
+            }
+            handler.postDelayed(this, CallRecordEngine.MIX_MS)
+        }
+    }
+
+    /** Each person's new frames, mixed and encoded, while anyone has some. */
+    private fun mixDue() {
+        for (blocks in 0 until 10) {
+            var anyone = false
+            for (track in tracks) anyone = anyone or track.ready()
+            if (!anyone) return
+            val length = minOf(mix.size, (CallRecordEngine.RATE * CallRecordEngine.MIX_MS / 1000L).toInt())
+            java.util.Arrays.fill(mix, 0, length, 0f)
+            for (track in tracks) track.take(mix, length)
+            for (index in 0 until length) pcm[index] = CallRecordEngine.clip(mix[index])
+            encoder?.write(pcm, length)
+            written += length
+        }
+    }
+
+    private val looking = object : Runnable {
+        override fun run() {
+            if (ended) return
+            var heard = since
+            for (track in tracks) heard = maxOf(heard, track.heardAt)
+            if (SystemClock.elapsedRealtime() - heard > CallRecordEngine.QUIET_MS) {
+                close(true)
+                return
+            }
+            try {
+                CallRecordEngine.joinLate(this@CallRecordRecording)
+            } catch (t: Throwable) {
+                // The call's people couldn't be re-read; keep recording who's already joined.
+            }
+            handler.postDelayed(this, CallRecordEngine.LOOK_MS)
+        }
+    }
+
+    /** Ends the recording: the sinks come off, the file's finished and, when [save], goes to the phone. */
+    private fun close(save: Boolean) {
+        if (ended) return
+        ended = true
+        if (markedAt >= 0L) {
+            markedAt = -1L
+            CallRecordEngine.markStarting(app, false)
+        }
+        handler.removeCallbacks(mixing)
+        handler.removeCallbacks(looking)
+        CallRecordEngine.over(this)
+        var frames = 0L
+        for (track in tracks) {
+            frames += track.frames
+            track.closed = true
+            try {
+                CallRecordEngine.sinkMethod(api, "removeSink", track.sink)
+                    .invoke(api, track.id, CallRecordEngine.DEFAULT_STREAM, track.sink)
+            } catch (t: Throwable) {
+                Logger.printException({ "Record calls: couldn't take a sink off" }, t)
+            }
+        }
+        try {
+            val enc = encoder
+            val playable = enc != null && enc.finish()
+            encoder = null
+            if (!save) return
+            if (frames == 0L || !playable) {
+                Logger.printInfo { "Record calls: nothing to save: $frames frames" }
+                CallRecordEngine.toast(app, "没有录到内容", "Nothing was recorded")
+                return
+            }
+            val saved = file ?: return
+            CallRecordEngine.publish(app, saved, username)
+            Logger.printInfo {
+                "Record calls: saved ${clock(recordedMs())} of the call"
+            }
+            CallRecordEngine.toast(app, "已保存通话录音到 Music/Instagram", "Saved the call recording to Music/Instagram")
+        } catch (t: Throwable) {
+            Logger.printException({ "Record calls: couldn't finish the recording" }, t)
+            if (save) CallRecordEngine.toast(app, "无法保存通话录音", "Couldn't save the call recording")
+        } finally {
+            encoder?.abandon()
+            file?.let { if (it.exists()) it.delete() }
+            thread.quitSafely()
+        }
+    }
+}
+
+/** A length as the call screen shows one: 1:05, or 1:02:05 past an hour. */
+internal fun clock(ms: Long): String {
+    val seconds = maxOf(0L, ms / 1000L)
+    val hours = seconds / 3600L
+    val minutes = seconds / 60L % 60L
+    val rest = seconds % 60L
+    return if (hours > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, rest)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", minutes, rest)
+    }
+}
+
+/**
+ * AAC-LC at [CallRecordEngine.RATE] mono into an MPEG-4 file.
+ */
+internal class CallRecordEncoder(file: File) {
+    private val codec: MediaCodec
+    private val muxer: MediaMuxer
+    private val info = MediaCodec.BufferInfo()
+    private var track = -1
+    private var muxing = false
+    private var wrote = false
+    private var samples = 0L
+
+    init {
+        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, CallRecordEngine.RATE, 1).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, CallRecordEngine.BIT_RATE)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CallRecordEngine.RATE / 10 * 2)
+        }
+        val made = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        val into: MediaMuxer
+        try {
+            made.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            made.start()
+            into = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        } catch (failure: Exception) {
+            made.release()
+            throw failure
+        }
+        codec = made
+        muxer = into
+    }
+
+    fun write(pcm: ShortArray, length: Int) {
+        var offset = 0
+        var waits = 0
+        while (offset < length) {
+            val index = codec.dequeueInputBuffer(CallRecordEngine.ENCODER_WAIT_US)
+            if (index < 0) {
+                drain(false)
+                if (++waits > 50) throw IllegalStateException("the encoder took no sound for half a second")
+                continue
+            }
+            val buffer = codec.getInputBuffer(index)
+                ?: throw IllegalStateException("the encoder gave no input buffer")
+            buffer.clear()
+            buffer.order(ByteOrder.nativeOrder())
+            val count = minOf(length - offset, buffer.remaining() / 2)
+            if (count <= 0) throw IllegalStateException("the encoder's input buffer holds no sample")
+            buffer.asShortBuffer().put(pcm, offset, count)
+            codec.queueInputBuffer(index, 0, count * 2, samples * 1_000_000L / CallRecordEngine.RATE, 0)
+            samples += count
+            offset += count
+            drain(false)
+        }
+    }
+
+    private fun drain(end: Boolean) {
+        var idle = 0
+        while (true) {
+            val index = codec.dequeueOutputBuffer(info, if (end) CallRecordEngine.ENCODER_WAIT_US else 0L)
+            if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                if (!end || ++idle > 100) return
+                continue
+            }
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                if (muxing) throw IllegalStateException("the encoder changed its format twice")
+                track = muxer.addTrack(codec.outputFormat)
+                muxer.start()
+                muxing = true
+                continue
+            }
+            if (index < 0) {
+                if (++idle > 100) return
+                continue
+            }
+            val out = codec.getOutputBuffer(index)
+            val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+            if (!config && info.size > 0 && muxing && out != null) {
+                out.position(info.offset)
+                out.limit(info.offset + info.size)
+                muxer.writeSampleData(track, out, info)
+                wrote = true
+            }
+            codec.releaseOutputBuffer(index, false)
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+        }
+    }
+
+    /** Ends the stream and the file. Whether the file holds any sound to play. */
+    fun finish(): Boolean {
+        try {
+            var index = -1
+            var tries = 0
+            while (index < 0 && tries < 50) {
+                index = codec.dequeueInputBuffer(CallRecordEngine.ENCODER_WAIT_US)
+                if (index < 0) drain(false)
+                tries++
+            }
+            if (index >= 0) {
+                codec.queueInputBuffer(index, 0, 0, samples * 1_000_000L / CallRecordEngine.RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(true)
+            }
+        } catch (t: IllegalStateException) {
+            Logger.printException({ "Record calls: the encoder didn't finish" }, t)
+        }
+        stopCodec()
+        var finished = false
+        try {
+            if (muxing && wrote) {
+                muxer.stop()
+                finished = true
+            }
+        } catch (t: IllegalStateException) {
+            Logger.printException({ "Record calls: the file didn't finish" }, t)
+        } finally {
+            muxer.release()
+        }
+        return finished
+    }
+
+    fun abandon() {
+        stopCodec()
+        muxer.release()
+    }
+
+    private fun stopCodec() {
+        try {
+            codec.stop()
+        } catch (_: IllegalStateException) {
+            // Released or failed already; release() below is what frees it.
+        }
+        codec.release()
+    }
+}

@@ -1,0 +1,85 @@
+package io.github.nexalloy.revanced.twitch
+
+import android.os.Bundle
+import io.github.nexalloy.hookMethod
+import io.github.nexalloy.scopedHook
+import java.lang.reflect.Proxy
+import java.util.Collections
+
+internal val TwitchHideClips = twitch322Patch(
+    "Hide Clips", "Hide native Home and profile Clips tabs while keeping direct clip links playable.",
+) {
+    val profilePager = classLoader.loadClass("qdv")
+    val profileConstructor = profilePager.declaredConstructors.single { !it.isSynthetic }
+    val entries = profilePager.getDeclaredField("e").apply { isAccessible = true }
+    val homeProviders = listOf("o4i", "uao").map {
+        classLoader.loadClass(it).getDeclaredMethod("b", Boolean::class.javaPrimitiveType)
+    }
+    val home = classLoader.loadClass("i3e")
+    val homeConstructor = home.declaredConstructors.single { !it.isSynthetic }
+    val homePager = classLoader.loadClass("h2e").declaredConstructors.single { !it.isSynthetic }
+    val fragmentArguments = homePager.parameterTypes[0].getMethod("requireArguments")
+    val rebuild = classLoader.loadClass("j2e").getDeclaredMethod("invoke", Any::class.java)
+    val contextOwner = rebuild.declaringClass.getDeclaredField("b").apply { isAccessible = true }
+    val homePage = classLoader.loadClass("tv.twitch.android.models.feed.DiscoveryFeedPage\$FeedLocationPage")
+    val location = homePage.getMethod("getFeedLocation")
+    val clipsLocations = listOf("Clips", "ClipsCategory").map {
+        classLoader.loadClass("tv.twitch.android.models.feed.FeedLocation\$$it")
+    }
+    val homePages = home.getDeclaredField("J").apply { isAccessible = true }
+
+    fun isClips(page: Any?): Boolean =
+        homePage.isInstance(page) && clipsLocations.any { it.isInstance(location.invoke(page)) }
+
+    for (provider in homeProviders) {
+        homeConstructor.hookMethod(scopedHook(provider) {
+            after { inner ->
+                if (!isClips(outerParam.args[4])) {
+                    val options = inner.result as? List<*> ?: return@after
+                    val filtered = options.filterNot(::isClips)
+                    if (filtered.isNotEmpty()) inner.result = filtered
+                }
+            }
+        })
+        homePager.hookMethod(scopedHook(provider) {
+            after { inner ->
+                val args = fragmentArguments.invoke(outerParam.args[0]) as? Bundle
+                @Suppress("DEPRECATION")
+                val requested = args?.get("DiscoveryFeedPage")
+                if (!isClips(requested)) {
+                    val options = inner.result as? List<*> ?: return@after
+                    val filtered = options.filterNot(::isClips)
+                    if (filtered.isNotEmpty()) inner.result = filtered
+                }
+            }
+        })
+        rebuild.hookMethod(scopedHook(provider) {
+            after { inner ->
+                val previous = homePages.get(contextOwner.get(outerParam.thisObject)) as? List<*>
+                val options = inner.result as? List<*> ?: return@after
+                if (previous?.any(::isClips) != true) {
+                    val filtered = options.filterNot(::isClips)
+                    if (filtered.isNotEmpty()) inner.result = filtered
+                }
+            }
+        })
+    }
+
+    profileConstructor.hookMethod {
+        after { param ->
+            if (param.hasThrowable()) return@after
+            val args = param.args[3] as? Bundle
+            if (args?.getString("clipId") != null || args?.getString("contentType") == "clips_content" ||
+                args?.getString("profileScope").equals("CLIPS", ignoreCase = true)
+            ) return@after
+            val original = entries.get(param.thisObject) as? List<*> ?: return@after
+            val tabs = original.filterNot { (it as? Enum<*>)?.name.equals("CLIPS", ignoreCase = true) }
+            if (tabs.isEmpty() || tabs.size == original.size) return@after
+            val filtered = Collections.unmodifiableList(tabs)
+            val proxy = Proxy.newProxyInstance(classLoader, arrayOf(entries.type)) { _, method, values ->
+                method.invoke(filtered, *(values ?: emptyArray()))
+            }
+            entries.set(param.thisObject, proxy)
+        }
+    }
+}

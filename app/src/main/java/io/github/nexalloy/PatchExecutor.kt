@@ -60,14 +60,16 @@ fun patch(
     name: String = "",
     description: String = "",
     use: Boolean = true,
+    prewarmDexKit: Boolean = true,
     func: PatchExecutor.() -> Unit
 ) =
-    Patch(name, description, use, func)
+    Patch(name, description, use, prewarmDexKit, func)
 
 class Patch(
     val name: String,
     val description: String,
     val use: Boolean,
+    val prewarmDexKit: Boolean,
     val run: PatchExecutor.() -> Unit
 ) {
     /** Internal infrastructure patches (unnamed or `<...>` wrapped) cannot be toggled in UI. */
@@ -361,10 +363,11 @@ class PatchExecutor(
         prefetchPool = null
     }
 
+    internal fun isPatchEnabled(patch: Patch): Boolean =
+        if (patch.isToggleable) patchPreferences.getBoolean(patch.name, patch.use) else patch.use
+
     private fun selectEnabledPatches(candidates: Array<Patch>): Array<Patch> =
-        candidates.filter {
-            if (it.isToggleable) patchPreferences.getBoolean(it.name, it.use) else it.use
-        }.toTypedArray()
+        candidates.filter(::isPatchEnabled).toTypedArray()
 
     /**
      * Validates cache state early (e.g. right after [Application.attachBaseContext]).
@@ -387,7 +390,7 @@ class PatchExecutor(
             }
             startupMetrics.cacheLoadMs = measureTimeMillis { loadCacheIfValid() }
             prepared = true
-            if (!coldStart) return
+            if (!coldStart || this.patches.none(Patch::prewarmDexKit)) return
             showImmediateColdStartToast()
             val future = java.util.concurrent.CompletableFuture<Unit>()
             coldPrewarmFuture = future
@@ -457,7 +460,7 @@ class PatchExecutor(
                     this.patches = selectEnabledPatches(patches)
                     startupMetrics.cacheLoadMs = measureTimeMillis { loadCacheIfValid() }
                     prepared = true
-                    if (coldStart) {
+                    if (coldStart && this.patches.any(Patch::prewarmDexKit)) {
                         showImmediateColdStartToast()
                     }
                 }
@@ -471,7 +474,7 @@ class PatchExecutor(
                 )
                 return
             }
-            if (coldStart) {
+            if (coldStart && this.patches.any(Patch::prewarmDexKit)) {
                 if (prewarm != null) {
                     // Bound the wait: a wedged native index must not block the host's
                     // onCreate indefinitely. On timeout the ColdIndex thread is abandoned

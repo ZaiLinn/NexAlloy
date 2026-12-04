@@ -107,4 +107,24 @@ val TwitchBlockVideoAds = patch(
     XposedBridge.log("NexAlloy Twitch: video hooks installed (native VAST and RN completion)")
 }
 
-val TwitchPatches = arrayOf(TwitchHideDisplayAds, TwitchBlockVideoAds)
+val TwitchPatches = arrayOf(
+    TwitchHideDisplayAds,
+    TwitchBlockVideoAds,
+    TwitchAutoClaimDrops,
+    TwitchAutoClaimChannelPoints,
+    TwitchBackgroundAudio,
+    TwitchChatTimestamps,
+    TwitchDisableAnalytics,
+    TwitchDisableAutoplay,
+    TwitchDisableLowLatency,
+    TwitchDownloadClips,
+    TwitchHideBitsTipping,
+    TwitchHideClips,
+    TwitchHideChatHighlights,
+    TwitchHideMatureWarning,
+    TwitchHidePlayerButtons,
+    TwitchHideSubscriptionUpsells,
+    TwitchShowExactCounts,
+    TwitchShowVideoStats,
+    TwitchHermesSupport,
+)

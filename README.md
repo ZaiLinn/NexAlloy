@@ -25,10 +25,15 @@
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
 | Gmail | `com.google.android.gm` | 2026.11.09.1019722178.Release (fingerprint/unit tests) |
-| Instagram | `com.instagram.android` | 457.0.0.55.73 (media downloads) |
-| Threads | `com.instagram.barcelona` | — |
+| Instagram | `com.instagram.android` | 457.0.0.55.73 (anchor verification) |
+| Threads | `com.instagram.barcelona` | 450.0.0.51.78 (anchor verification) |
 | Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
+| LinkedIn | `com.linkedin.android` | 4.1.1278 (static verification) |
 | Reader for SCP Wiki | `ca.vsong.scpreader` | — |
+| IMDb | `com.imdb.mobile` | 9.3.7.109370600 (static) |
+| Wikipedia | `org.wikipedia` | 50619-r-2026-11-18 (static) |
+| Quora | `com.quora.android` | 3.2.47 (static) |
+| Easy Sudoku | `easy.sudoku.puzzle.solver.free` | 5.87.0 (static) |
 | Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
 | Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
 | Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
@@ -40,7 +45,7 @@
 
 ## Module settings
 
-**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Force stop and reopen that app after changing a switch.
+**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Each switch saves immediately. The target app loads the selected patches when its process starts, so force stop and reopen that app after changing a switch.
 
 ### X downloads and search filtering
 
@@ -246,6 +251,35 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 - Hide ads
 - Download the active feed photo, carousel slide or video through the post menu (**Download media**, Instagram 457.0.0.55.73).
 - Photo downloads refresh media information using the current Instagram session and select a higher-resolution signed candidate when available. The reported example was verified at **2048×1184**, compared with the previous 1080×624 preview. Downloads save to `Pictures/Instagram` or `Movies/Instagram` without the system Download Manager.
+- **Instagram: Hide ads in feed and comments** removes sponsored posts, reels, stories and the ad in comments in one switch.
+- **Instagram: Hide Instagram Plus prompts** removes the Meta Plus subscription upsell prompts.
+- **Instagram: Hide suggested posts** filters suggested/shopping/survey units out of the feed parser (27 unit kinds in one switch).
+- **Instagram: Hide suggested stories** drops suggested-user stories from the stories tray.
+- **Instagram: Hide suggested accounts in DMs** removes the inbox suggestions and the New message button's suggestion rows.
+- **Instagram: Hide suggested accounts in Reels** removes suggested-account rows from the Reels feed.
+- **Instagram: Hide suggested people on profiles** removes the "Suggested for you" sections from profiles and follow lists.
+- **Instagram: Hide the Explore grid** blanks the Explore grid.
+- **Instagram: Explore without personalization** removes search and end-of-results recommendations ("You may also like").
+- **Instagram: Hide paid partnership Reels** filters reels flagged as paid partnership or boosted out of the Reels feed.
+- **Instagram: Remove the advertising ID** answers the ad-ID reader with a zeroed ID and limit-tracking enabled, and no-ops the framework measurement manager.
+- **Instagram: Download any story** adds a **Download** row to the story viewer menu and saves photos to `Pictures/Instagram` or videos to `Movies/Instagram`.
+- **Instagram: Download voice messages** adds a Save action for permanent voice messages and stores them as audio files.
+- **Instagram: Save profile picture** adds a **Save profile picture** row to the profile menu and saves the largest available picture to `Pictures/Instagram`.
+- **Instagram: Full resolution photos** makes photo downloads pick the highest-resolution signed candidate.
+- **Instagram: Zoom comment photos** opens comment photos in a fullscreen pinch-zoom viewer instead of the small overlay.
+- **Instagram: Keep HDR on photo uploads** and **Keep HDR on video uploads** stop Instagram from stripping HDR from your own uploads.
+- **Instagram: Upload stories at full quality** removes the compression ceiling for story uploads.
+- **Instagram: Ask for VP9 instead of AV1** reports no AV1 hardware decoding so the server sends VP9 video instead.
+- **Instagram: Record calls** adds a record button to the call screen and saves call audio as M4A in `Music/Instagram`.
+- **Instagram: Sanitize sharing links** strips click-tracking parameters from shared permalinks.
+- **Instagram: Open links externally** opens external links in the system browser instead of the in-app one.
+- **Instagram: Don't save recent searches** keeps accounts and tags you open from search out of the Recent list.
+- **Instagram: Keep photo locations** stops Instagram from stripping location metadata from your photos.
+- **Instagram: Hide seen reels** and **Don't send watch history** / **Don't send feed view history** keep your viewing private.
+- **Instagram: Don't report screenshots** stops the screenshot listeners from reporting what you screenshot.
+- **Instagram: Skip the ad data reminder** dismisses the periodic "ad data" consent prompts without answering them.
+- **Instagram: Lock your messages** rewrites DM notifications to show only "New message" (notification content hiding; biometric chat locking is not available as a runtime hook).
+- The story download, profile picture and call recording bindings were checked offline against Instagram 457.0.0.55.73. Device verification of these fixes is pending.
 
 ### Twitch
 - **Hide display ads** removes native feed/display ads and browse Headliners, and collapses dedicated native ad containers.
@@ -266,6 +300,15 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 ### Threads
 - Hide ads
 - Separate simplified and traditional Chinese content filters
+- **Save media** adds a **Save media** row to the post menu that saves a post's largest photo, highest-resolution progressive video, or every carousel page to `Pictures/Threads` / `Movies/Threads`. DASH video merging and text-post/quoted-post videos are not covered.
+- **Max image quality** makes the photo picker always choose the largest available size.
+- **Full size profile pictures** opens the HD avatar in a module-provided fullscreen zoom viewer instead of the small native circle; the plain avatar is the fallback when no HD image exists.
+- **Sanitize sharing links** strips tracking parameters (`xmt`, `slof`, `igsh`, `igshid`, `igsi`, `fbclid`) from shared permalinks at the parser, clipboard, share chooser and activity-start exits.
+- **Disable screenshot detection** stops the app's screenshot observers and, on API 34+, the framework screen-capture callback, so screenshotting anything is not reported.
+- **Disable analytics** redirects the Pigeon event and MQTT logging endpoints to `https://127.0.0.1:1/`.
+- **Open links in browser** opens external links cleaned of click-tracking in the system browser instead of the in-app browser, with the in-app browser activity as a fallback redirect.
+- **Pure black dark mode** turns the dark theme's background and surface colors pure black.
+- Anchors were verified against Threads 450.0.0.51.78 (string-literal fingerprints need no guard; obfuscated-name targets are version-guarded and skip with a log on other versions).
 
 ### Reader for SCP Wiki
 - Hide the bottom ad banner and ad-removal prompts through the app's existing ads-removed state.
@@ -285,15 +328,25 @@ In module version **2.0.158**, device checks confirmed Chinese Top-search filter
 
 ### Pixiv
 - **Hide ads** disables the obfuscated `!isPremium` ad gate so feed rectangle, manga/novel grid, related-works self-serve, bottom overlay banner and AppLovin interstitial ads stop loading, and keeps the bottom bar flush at the screen bottom.
-- **Unlock popular search sort** opens the premium-gated popular sort picker (popular / male-oriented / female-oriented) from the search sort menu, so searches can be ordered by popularity without premium. The gate reads the user-state premium flag only while the menu decides; the chosen order is applied to the search request without further checks.
-- Both fingerprints resolve through the user-state class's persisted keys and stable consumer anchors, so they survive app obfuscation changes. Adapted for 6.205.0 with fingerprint and unit coverage; device verification is pending.
+- **Unlock popular search sort** makes Popular, Male-oriented and Female-oriented selectable in the search sort menu. Pixiv still determines the order returned for the account.
+- **Unlock popular search** exposes the Popular tab for illustration and novel searches and makes it request `popular_desc`. Pixiv can return date-ordered results for free accounts, so the results can match Newest.
+- **Keep popular search trial** pins the 7-day popular-search trial countdown so a trial account keeps the trial version of the Popular tab instead of the paywall once the trial expires.
+- **Search ranking preview** is off by default. To show Pixiv's free popularity preview, enable it in NexAlloy's Pixiv settings, then force stop and reopen Pixiv. It automatically applies **Unlock popular search** and handles standard `popular_desc` requests for illustrations and novels. The preview returns about 30 works on a single page. Male-oriented and Female-oriented use separate sort values.
+- **Download original artwork** adds a download button to the illustration/manga detail screen that saves the original-size image.
+- **Enhanced viewer with instant zoom** shows the standard-resolution artwork as an instant placeholder while the original loads, with zoom gestures.
+- **Novel text copy** re-enables long-press text selection in the novel body, caption and series text.
+- **Premium unlock** emulates client-side Pixiv Premium membership (premium flags answer true; mute-list limits raised), so premium-gated UI stops nagging.
+- **AI work flagger** marks AI-generated works in feed and search grids with an `[AI]` badge and dims their thumbnails (fixed defaults: badge on, 25% dim, no auto-block, empty blacklists).
+- **OLED dark theme** replaces the dark theme's surface and background colours with pure black (resource-ID override plus colour-value matching in night mode).
+- **Browsing history** records opened illustrations, manga and novels into a local history (200 entries) and takes over the member-limited browsing-history page with a local list (view-only, no covers).
+- All Pixiv anchors were re-verified against 6.205.0 (the source patches target 6.202.x/6.203.0); obfuscated-name targets are version-guarded and skip with a log on other versions. Device verification is pending.
 
 ## Source layout
 
 Application patches live under `app/src/main/java/io/github/nexalloy/`:
 
 - `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
-- `revanced/`: Facebook (`facebook/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), Pixiv (`pixiv/`), SCP Reader (`scpreader/`), Instagram/Threads (`meta/`) and Google Photos (`googlephotos/`).
+- `revanced/`: Facebook (`facebook/`), LinkedIn (`linkedin/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), Pixiv (`pixiv/`), SCP Reader (`scpreader/`), Instagram (`meta/` + `instagram/`), Threads (`meta/` + `threads/`), IMDb (`imdb/`), Wikipedia (`wikipedia/`), Quora (`quora/`), Easy Sudoku (`sudoku/`) and Google Photos (`googlephotos/`).
 - `AppPatchInfo.kt` registers each app's patch list. Tests mirror the application package directories under `app/src/test/java/io/github/nexalloy/`.
 
 ## Building

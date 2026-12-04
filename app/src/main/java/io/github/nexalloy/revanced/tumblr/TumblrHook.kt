@@ -71,4 +71,13 @@ val TumblrHideAds = patch(
     XposedBridge.log("NexAlloy Tumblr: hide ads installed (${batches.size} timeline models, ${slots.size} interstitial slots, ${prompts.size} premium prompts, ${toolbarIds.size} toolbar icons)")
 }
 
-val TumblrPatches = arrayOf(TumblrHideAds)
+val TumblrPatches = arrayOf(
+    TumblrHideAds,
+    TumblrDisableTvTab,
+    TumblrDisableAdFreeBanner,
+    TumblrDisableBlogReminder,
+    TumblrDisableGiftPopup,
+    TumblrDisableInAppUpdate,
+    TumblrDisableScreenshotShare,
+    TumblrEnablePremiumUi,
+)
