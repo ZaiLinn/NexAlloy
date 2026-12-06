@@ -213,6 +213,16 @@ so a new fingerprint test joins the second tier without a build-file edit.
 job is skipped unless a self-hosted runner is registered with the `nexalloy-binaries`
 label and the repository variable `NEXALLOY_SELF_HOSTED_RUNNER` is set to `true`.
 
+### Patch bodies are not executed in unit tests
+
+`PatchExecutor` takes an `android.app.Application`, and the stub `android.jar` throws
+`Stub!` from that constructor; the module has no mocking library or Robolectric, so no
+`patch { ... }` body can run in a JVM unit test. Patch behaviour is gated statically
+instead: `PatchPreferenceToggleabilityTest` reads the sources to check that a top-level
+patch registering a preference is toggleable, and ratchets the number of such patches that
+no test mentions. Closing the gap needs either Robolectric (unit-test speed, heavy
+dependency) or an on-device/instrumented tier that runs patch bodies against a real host.
+
 ## Startup cache and prefetch
 
 Debug resolves fingerprints on every process start and does not reuse persisted
