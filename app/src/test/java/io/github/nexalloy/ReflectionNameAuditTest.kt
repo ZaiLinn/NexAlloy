@@ -6,6 +6,7 @@ import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipFile
 import kotlin.io.path.Path
 
 /**
@@ -29,32 +30,73 @@ import kotlin.io.path.Path
  * - Owners derived from a fingerprint (`fingerprint.declaringClass.getMethod(...)`). Those
  *   cannot be known without running the patch, so they stay covered only by the on-device
  *   log.
- * - Hosts whose APK is only available as a split bundle (`.apks`/`.apkm`), because this test
- *   reads single APKs. [reportUncovered] prints those so the gap stays visible.
+ * - Classes that live only in a split's dex. Split bundles are read through their `base.apk`,
+ *   which holds the app code for every host here except Instagram, whose `split_pytorch` /
+ *   `split_heliumcore` / `split_spm` carry dex of their own. A class that moves into one of
+ *   those would be reported as missing; treat an Instagram-only failure with that in mind.
  * - Platform classes (`android.*`, `java.*`, ...), which are not in the app dex by design.
+ * - Hosts with no APK in `binaries/` at all. [reportUncovered] prints those so the gap stays
+ *   visible.
  */
 class ReflectionNameAuditTest {
 
     private val sourceRoot = Path("src/main/java/io/github/nexalloy")
 
     /**
-     * Host package -> patch source directories. Only hosts that ship as a single `.apk` can be
-     * verified here; bundle-only hosts are listed in [reportUncovered] instead of being silently
-     * skipped.
+     * A host app and where its patch code lives.
+     *
+     * @param apkPrefixes filename prefixes identifying this host's archive in `binaries/`.
+     *   Bundles are named after the app rather than the package, so a host may need more than
+     *   one prefix.
      */
-    private val hostSources = linkedMapOf(
-        "com.google.android.youtube" to listOf("morphe/youtube", "morphe/shared"),
-        "com.google.android.apps.youtube.music" to listOf("morphe/music", "morphe/shared"),
-        "com.reddit.frontpage" to listOf("morphe/reddit", "morphe/shared"),
-        "com.twitter.android" to listOf("revanced/twitter"),
-        "tv.twitch.android.app" to listOf("revanced/twitch"),
-        "com.quora.android" to listOf("revanced/quora"),
-        "com.tumblr" to listOf("revanced/tumblr"),
-        "pixiv" to listOf("revanced/pixiv"),
+    private data class Host(
+        val packageName: String,
+        val sources: List<String>,
+        val apkPrefixes: List<String>,
+    )
+
+    private val hosts = listOf(
+        Host(
+            "com.google.android.youtube",
+            listOf("morphe/youtube", "morphe/shared"),
+            listOf("com.google.android.youtube"),
+        ),
+        Host(
+            "com.google.android.apps.youtube.music",
+            listOf("morphe/music", "morphe/shared"),
+            listOf("com.google.android.apps.youtube.music"),
+        ),
+        Host(
+            "com.reddit.frontpage",
+            listOf("morphe/reddit", "morphe/shared"),
+            listOf("com.reddit.frontpage"),
+        ),
+        Host("com.twitter.android", listOf("revanced/twitter"), listOf("com.twitter.android")),
+        Host("tv.twitch.android.app", listOf("revanced/twitch"), listOf("tv.twitch.android.app")),
+        Host("com.quora.android", listOf("revanced/quora"), listOf("com.quora.android")),
+        Host("com.tumblr", listOf("revanced/tumblr"), listOf("com.tumblr")),
+        Host("pixiv", listOf("revanced/pixiv"), listOf("pixiv")),
         // revanced/meta is shared with Instagram and refers to Instagram classes that happen to
         // collide with Facebook's obfuscated names, so it is not verified against the Facebook
-        // dex. It needs the Instagram bundle; see reportUncovered.
-        "com.facebook.katana" to listOf("revanced/facebook"),
+        // dex. Instagram is where those names actually live.
+        Host("com.facebook.katana", listOf("revanced/facebook"), listOf("com.facebook.katana")),
+        Host("com.pinterest", listOf("revanced/pinterest"), listOf("com.pinterest", "Pinterest_")),
+        Host("com.linkedin.android", listOf("revanced/linkedin"), listOf("com.linkedin", "LinkedIn_")),
+        Host(
+            "com.instagram.android",
+            listOf("revanced/meta", "revanced/instagram"),
+            listOf("com.instagram", "Instagram_"),
+        ),
+        Host(
+            "com.instagram.barcelona",
+            listOf("revanced/threads"),
+            listOf("com.instagram.barcelona", "Threads_"),
+        ),
+        Host(
+            "ca.vsong.scpreader",
+            listOf("revanced/scpreader"),
+            listOf("ca.vsong.scpreader", "Reader for SCP Wiki_"),
+        ),
     )
 
     /** Package prefixes that only ever come from the Android platform, never the app dex. */
@@ -62,72 +104,86 @@ class ReflectionNameAuditTest {
 
     @Test
     fun reflectionNamesResolveAgainstHostDex() {
-        val apks = Files.walk(Path("binaries")).use { stream ->
-            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".apk") }
+        val archives = Files.walk(Path("binaries")).use { stream ->
+            stream.filter { Files.isRegularFile(it) }
+                .filter { path -> ARCHIVE_EXTENSIONS.any { path.fileName.toString().endsWith(it) } }
                 .toList()
         }
-        assertTrue(apks.isNotEmpty(), "No host APKs found in binaries/")
+        assertTrue(archives.isNotEmpty(), "No host APKs found in binaries/")
 
         val problems = mutableListOf<String>()
         var classesChecked = 0
         var membersChecked = 0
         var membersSkipped = 0
 
-        for ((packagePrefix, dirs) in hostSources) {
-            val apk = apks.firstOrNull { it.fileName.toString().startsWith(packagePrefix) }
-            if (apk == null) {
-                println("audit: $packagePrefix — no single APK in binaries/, not verified")
-                continue
-            }
-            val refs = dirs
+        for (host in hosts) {
+            // Scan first: hosts without reflection literals need no APK and no bundle extraction.
+            val refs = host.sources
                 .map { sourceRoot.resolve(it) }
                 .filter { Files.isDirectory(it) }
                 .flatMap { dir -> Files.walk(dir).use { it.toList() } }
                 .filter { it.fileName.toString().endsWith(".kt") }
                 .flatMap { scanFile(it.toFile()) }
                 .toList()
-
             if (refs.isEmpty()) continue
 
-            openDexKit(apk.toFile()).use { dexkit ->
-                for (ref in refs) {
-                    when (ref) {
-                        is ClassLiteral -> {
-                            if (ref.name.isPlatform()) continue
-                            classesChecked++
-                            if (dexkit.classDataOrNull(ref.name) == null) {
-                                problems += "${ref.origin}: class ${ref.name} not in $packagePrefix"
-                            }
-                        }
+            val archive = archives.firstOrNull { path ->
+                host.apkPrefixes.any { path.fileName.toString().startsWith(it) }
+            }
+            if (archive == null) {
+                println("audit: ${host.packageName} — no APK in binaries/, not verified")
+                continue
+            }
 
-                        is MemberLiteral -> {
-                            val owner = dexkit.classDataOrNull(ref.owner)
-                            if (owner == null) {
-                                // The owning class is checked (and reported) as a ClassLiteral.
-                                membersSkipped++
-                                continue
-                            }
-                            membersChecked++
-                            val found = owner.findMembers(ref.kind, ref.name)
-                            val matched = found.any { (_, params) ->
-                                params == null || ref.arity == null || params == ref.arity
-                            }
-                            if (!matched) {
-                                val detail = if (found.isEmpty()) {
-                                    "no member with that name"
-                                } else {
-                                    "found " + found.joinToString { it.first }
+            val (apk, temporary) = extractBaseApk(archive)
+            val started = System.nanoTime()
+            try {
+                openDexKit(apk).use { dexkit ->
+                    for (ref in refs) {
+                        when (ref) {
+                            is ClassLiteral -> {
+                                if (ref.name.isPlatform()) continue
+                                classesChecked++
+                                if (dexkit.classDataOrNull(ref.name) == null) {
+                                    problems += "${ref.origin}: class ${ref.name} " +
+                                        "not in ${host.packageName}"
                                 }
-                                problems += "${ref.origin}: ${ref.kind}(\"${ref.name}\") " +
-                                    "on ${ref.owner} in $packagePrefix — $detail"
                             }
-                        }
 
-                        is UnresolvedMember -> membersSkipped++
+                            is MemberLiteral -> {
+                                val owner = dexkit.classDataOrNull(ref.owner)
+                                if (owner == null) {
+                                    // The owning class is checked (and reported) as a ClassLiteral.
+                                    membersSkipped++
+                                    continue
+                                }
+                                membersChecked++
+                                val found = owner.findMembers(ref.kind, ref.name)
+                                val matched = found.any { (_, params) ->
+                                    params == null || ref.arity == null || params == ref.arity
+                                }
+                                if (!matched) {
+                                    val detail = if (found.isEmpty()) {
+                                        "no member with that name"
+                                    } else {
+                                        "found " + found.joinToString { it.first }
+                                    }
+                                    problems += "${ref.origin}: ${ref.kind}(\"${ref.name}\") " +
+                                        "on ${ref.owner} in ${host.packageName} — $detail"
+                                }
+                            }
+
+                            is UnresolvedMember -> membersSkipped++
+                        }
                     }
                 }
+            } finally {
+                if (temporary) apk.delete()
             }
-            println("audit: $packagePrefix — ${apk.fileName} done")
+            println(
+                "audit: ${host.packageName} — ${archive.fileName} done " +
+                    "in ${(System.nanoTime() - started) / 1_000_000}ms"
+            )
         }
 
         println(
@@ -145,17 +201,44 @@ class ReflectionNameAuditTest {
         )
     }
 
-    /** Prints hosts that have patch sources but no single APK, so the blind spot is explicit. */
+    /**
+     * The APK to query for [archive], plus whether the caller must delete it.
+     *
+     * Split bundles keep the app code in `base.apk`, so that entry is copied out; DexKit needs a
+     * real file on disk. Config splits hold no dex, and the only host here with dex-bearing
+     * feature splits is Instagram (see the class docs).
+     */
+    private fun extractBaseApk(archive: java.nio.file.Path): Pair<File, Boolean> {
+        if (archive.fileName.toString().endsWith(".apk")) {
+            return archive.toFile() to false
+        }
+        val temp = Files.createTempFile("nexalloy-audit", ".apk").toFile()
+        try {
+            ZipFile(archive.toFile()).use { zip ->
+                val entry = zip.getEntry("base.apk")
+                    ?: error("${archive.fileName} has no base.apk entry")
+                zip.getInputStream(entry).use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+        return temp to true
+    }
+
+    /** Prints hosts that have patch sources but no APK, so the blind spot is explicit. */
     private fun reportUncovered() {
         val revanced = sourceRoot.resolve("revanced")
         if (!Files.isDirectory(revanced)) return
-        val covered = hostSources.values.flatten().map { it.substringAfterLast('/') }.toSet()
+        val covered = hosts.flatMap { it.sources }.map { it.substringAfterLast('/') }.toSet()
         val uncovered = Files.list(revanced).use { stream ->
             stream.map { it.fileName.toString() }.toList()
         }.filter { it !in covered && !it.startsWith(".") }
         if (uncovered.isNotEmpty()) {
             println(
-                "audit: not verified (no single APK in binaries/): ${uncovered.sorted().joinToString(", ")}"
+                "audit: not verified (no APK in binaries/): ${uncovered.sorted().joinToString(", ")}"
             )
         }
     }
@@ -192,6 +275,9 @@ class ReflectionNameAuditTest {
 
         for (m in CLASS_CALL.findAll(text)) {
             val name = literal(m.groupValues[1]) ?: continue
+            // A presence probe is not a requirement: the patch already copes with the class
+            // being absent, so a missing class there is not a defect.
+            if (isOptionalProbe(text, m.range.last + 1)) continue
             refs += ClassLiteral(name, origin(relative, text, m.range.first))
         }
 
@@ -229,6 +315,22 @@ class ReflectionNameAuditTest {
         }
 
         return refs
+    }
+
+    /**
+     * True when the call ending at [index] is wrapped as `runCatching { … }.getOrNull()`.
+     *
+     * That shape means "try to find this, and carry on if it is not there" — the class is
+     * optional by design (a tracker SDK the host may or may not bundle), so its absence is not a
+     * broken name.
+     */
+    private fun isOptionalProbe(text: String, index: Int): Boolean {
+        var i = index
+        while (i < text.length && text[i].isWhitespace()) i++
+        if (i >= text.length || text[i] != '}') return false
+        i++
+        while (i < text.length && text[i].isWhitespace()) i++
+        return text.startsWith(".getOrNull()", i)
     }
 
     /**
@@ -436,6 +538,9 @@ class ReflectionNameAuditTest {
     // endregion
 
     private companion object {
+        /** Single APKs are queried directly; bundles are read through their `base.apk`. */
+        val ARCHIVE_EXTENSIONS = listOf(".apk", ".apks", ".apkm")
+
         val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
 
         /** An unescaped `$` that starts a Kotlin string template, e.g. `"X.$it"`. */
