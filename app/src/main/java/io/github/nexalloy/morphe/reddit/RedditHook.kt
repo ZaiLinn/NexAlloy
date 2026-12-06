@@ -4,9 +4,11 @@ import io.github.nexalloy.ExtensionResourceHook
 import io.github.nexalloy.morphe.reddit.ad.HideAds
 import io.github.nexalloy.morphe.reddit.font.CustomFont
 import io.github.nexalloy.morphe.reddit.font.ForceSystemFont
+import io.github.nexalloy.morphe.reddit.font.finertext.RedditFinerTextSize
 import io.github.nexalloy.morphe.reddit.interaction.avatars.HighQualityAvatars
 import io.github.nexalloy.morphe.reddit.interaction.comments.RememberCollapsedComments
 import io.github.nexalloy.morphe.reddit.interaction.dialogs.RemoveSubredditDialog
+import io.github.nexalloy.morphe.reddit.interaction.maturedialog.SkipMaturePostDialog
 import io.github.nexalloy.morphe.reddit.interaction.media.HideMediaViewerComponents
 import io.github.nexalloy.morphe.reddit.interaction.media.KeepMediaViewerInSubreddit
 import io.github.nexalloy.morphe.reddit.interaction.media.MediaViewerBlackBackground
@@ -16,7 +18,13 @@ import io.github.nexalloy.morphe.reddit.interaction.profiles.SearchHiddenProfile
 import io.github.nexalloy.morphe.reddit.interaction.redgifs.RedgifsAudio
 import io.github.nexalloy.morphe.reddit.interaction.reply.FullScreenReply
 import io.github.nexalloy.morphe.reddit.interaction.screenshots.DisableScreenshotPopup
+import io.github.nexalloy.morphe.reddit.layout.bottombar.RedditHighContrastNavigationButtons
+import io.github.nexalloy.morphe.reddit.layout.bottombar.RedditSwipeBottomBar
+import io.github.nexalloy.morphe.reddit.layout.contenttypefilter.contentTypeFilterPatch
 import io.github.nexalloy.morphe.reddit.layout.copytext.RedditCopyText
+import io.github.nexalloy.morphe.reddit.layout.customfeeds.RedditCustomFeedsSidebarRow
+import io.github.nexalloy.morphe.reddit.layout.doubletap.RedditDoubleTapUpvote
+import io.github.nexalloy.morphe.reddit.layout.emojireply.RedditCommentEmojiReply
 import io.github.nexalloy.morphe.reddit.layout.feed.autoscroll.feedAutoScroll
 import io.github.nexalloy.morphe.reddit.layout.feed.disableBottomBarAutoHide
 import io.github.nexalloy.morphe.reddit.layout.feed.disableHomeFeedAutoRefresh
@@ -47,7 +55,12 @@ import io.github.nexalloy.morphe.reddit.layout.hide.RedditSettingsInSidebar
 import io.github.nexalloy.morphe.reddit.layout.hide.RedditShowFlairsInHomeFeed
 import io.github.nexalloy.morphe.reddit.layout.post.RedditCustomizePostLayout
 import io.github.nexalloy.morphe.reddit.layout.sidepanel.RedditPostSidePanel
+import io.github.nexalloy.morphe.reddit.layout.statusbar.RedditImmersiveMode
+import io.github.nexalloy.morphe.reddit.layout.subredditcreate.RedditSubredditCreateButton
+import io.github.nexalloy.morphe.reddit.layout.suspensionbanner.HideSuspensionBanner
+import io.github.nexalloy.morphe.reddit.layout.theme.RedditTheme
 import io.github.nexalloy.morphe.reddit.layout.upsell.RedditHidePremiumUpsells
+import io.github.nexalloy.morphe.reddit.layout.videoquality.RedditDefaultVideoQuality
 import io.github.nexalloy.morphe.reddit.misc.debugging.EnableRedditDebugging
 import io.github.nexalloy.morphe.reddit.misc.downloadlocation.RedditDownloadLocation
 import io.github.nexalloy.morphe.reddit.misc.guest.startAsGuestPatch
@@ -58,6 +71,9 @@ import io.github.nexalloy.morphe.reddit.misc.privacy.SanitizeSharingLinks
 import io.github.nexalloy.morphe.reddit.misc.settings.SettingsHook
 import io.github.nexalloy.morphe.reddit.misc.sharecontent.RedditSharePostContent
 import io.github.nexalloy.morphe.reddit.misc.sharesheet.OpenRedditSystemShareSheet
+import io.github.nexalloy.morphe.reddit.misc.trackers.DisableTrackers
+import io.github.nexalloy.morphe.reddit.nsfw.FixNsfwWarning
+import io.github.nexalloy.morphe.reddit.nsfw.PermanentNsfw
 
 internal const val REDDIT_PACKAGE = "com.reddit.frontpage"
 internal const val REDDIT_PORT_VERSION = "2026.39.1"
@@ -127,6 +143,22 @@ private val redditVersionPatches = arrayOf(
     RedditPostSidePanel,
     EnableRedditDebugging,
     RedditHidePremiumUpsells,
+    contentTypeFilterPatch,
+    DisableTrackers,
+    SkipMaturePostDialog,
+    FixNsfwWarning,
+    PermanentNsfw,
+    HideSuspensionBanner,
+    RedditTheme,
+    RedditImmersiveMode,
+    RedditFinerTextSize,
+    RedditHighContrastNavigationButtons,
+    RedditSubredditCreateButton,
+    RedditCustomFeedsSidebarRow,
+    RedditDefaultVideoQuality,
+    RedditDoubleTapUpvote,
+    RedditCommentEmojiReply,
+    RedditSwipeBottomBar,
 )
 
 val RedditPatches = existingRedditPatches + redditVersionPatches

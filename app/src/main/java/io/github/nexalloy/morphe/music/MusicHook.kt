@@ -47,6 +47,9 @@ import io.github.nexalloy.morphe.music.layout.hide.notifications.hideNotificatio
 import io.github.nexalloy.morphe.music.layout.orientation.forcePortraitOrientationPatch
 import io.github.nexalloy.morphe.music.interaction.audioducking.disableAudioDuckingPatch
 import io.github.nexalloy.morphe.music.misc.spoof.spoofVideoStreamsPatch
+import io.github.nexalloy.morphe.music.interaction.automaticmix.NoAutomaticMix
+import io.github.nexalloy.morphe.music.video.loudness.SmartLoudnessControl
+import io.github.nexalloy.morphe.music.misc.musiclinks.OpenMusicLinks
 
 val YTMusicPatches = arrayOf(
     ExtensionResourceHook,
@@ -72,6 +75,9 @@ val YTMusicPatches = arrayOf(
     // Wave 2 feature patches. All must add their preferences before SettingsHook closes the screens.
     SkipSilence,
     DisableDRCAudio,
+    SmartLoudnessControl,
+    NoAutomaticMix,
+    OpenMusicLinks,
     ForceOriginalAudio,
     changeStartPagePatch,
     DisableQUICProtocol,

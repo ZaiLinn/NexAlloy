@@ -14,6 +14,13 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_42_or_greater
 import io.github.nexalloy.morphe.youtube.ad.HideAds
 import io.github.nexalloy.morphe.youtube.interaction.channelsearch.channelSearchPatch
+import io.github.nexalloy.morphe.youtube.interaction.cast.castingPatch
+import io.github.nexalloy.morphe.youtube.interaction.markwatched.markAsWatchedPatch
+import io.github.nexalloy.morphe.youtube.interaction.playlist.restoreOldPlaylistButtonPatch
+import io.github.nexalloy.morphe.youtube.interaction.seekbar.smoothSeekbarPatch
+import io.github.nexalloy.morphe.youtube.layout.shortsactionbuttons.shortsActionButtonsPatch
+import io.github.nexalloy.morphe.youtube.layout.shortsincognito.enableShortsIncognitoScrollingPatch
+import io.github.nexalloy.morphe.youtube.misc.fix.imagegradient.fixImageGradientEdgesPatch
 import io.github.nexalloy.morphe.youtube.interaction.copytext.copyTextPatch
 import io.github.nexalloy.morphe.youtube.interaction.copyvideolink.CopyVideoLinkButtonPatch
 import io.github.nexalloy.morphe.youtube.interaction.downloads.Downloads
@@ -30,6 +37,7 @@ import io.github.nexalloy.morphe.youtube.layout.feedcards.feedCardLayoutPatch
 import io.github.nexalloy.morphe.youtube.layout.feedrefresh.disableAutoFeedRefreshPatch
 import io.github.nexalloy.morphe.youtube.layout.flyout.addToQueuePatch
 import io.github.nexalloy.morphe.youtube.layout.hide.general.HideLayoutComponents
+import io.github.nexalloy.morphe.youtube.layout.hide.general.hideShowMoreButtonPatch
 import io.github.nexalloy.morphe.youtube.layout.hide.shorts.HideShortsComponents
 import io.github.nexalloy.morphe.youtube.layout.originaltitles.restoreOriginalTitlesPatch
 import io.github.nexalloy.morphe.youtube.layout.playbackinfeeds.playbackInFeedsPatch
@@ -70,7 +78,6 @@ import io.github.nexalloy.morphe.youtube.interaction.haptic.DisableHapticFeedbac
 import io.github.nexalloy.morphe.youtube.interaction.chapterskip.DisableChapterSkipDoubleTap
 import io.github.nexalloy.morphe.youtube.interaction.continuewatching.DisableContinueWatchingPrompt
 import io.github.nexalloy.morphe.youtube.interaction.reloadbutton.ReloadVideoButtonPatch
-import io.github.nexalloy.morphe.youtube.interaction.shorts.skipLiveShortsPatch
 import io.github.nexalloy.morphe.youtube.video.buffer.playbackBufferPatch
 import io.github.nexalloy.morphe.youtube.misc.refreshrate.appRefreshRatePatch
 import io.github.nexalloy.morphe.youtube.layout.widesearchbar.wideSearchBarPatch
@@ -195,6 +202,7 @@ val YouTubePatches = arrayOf(
     SwipeControls,
     VideoQuality,
     HideLayoutComponents,
+    hideShowMoreButtonPatch,
     HideVideoActionButtons,
     PlaybackSpeed,
     AutoCaptions,
@@ -271,7 +279,6 @@ val YouTubePatches = arrayOf(
     playbackBufferPatch,
     wideSearchBarPatch,
     shortsAutoplayPatch,
-    skipLiveShortsPatch,
     // Wave 4 cosmetic patches.
     hideStatusBarPatch,
     customPlayerOverlayOpacityPatch,
@@ -279,6 +286,14 @@ val YouTubePatches = arrayOf(
     glassMenusPatch,
     snackbarPatch,
     fullscreenVideoScalePatch,
+    // Upstream v2.5.0 additions.
+    castingPatch,
+    markAsWatchedPatch,
+    restoreOldPlaylistButtonPatch,
+    enableShortsIncognitoScrollingPatch,
+    fixImageGradientEdgesPatch,
+    smoothSeekbarPatch,
+    shortsActionButtonsPatch,
     // make sure settingsHook at end to build preferences
     SettingsHook,
     FeatureOverride
