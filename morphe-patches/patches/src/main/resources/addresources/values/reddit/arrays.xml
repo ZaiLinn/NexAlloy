@@ -108,6 +108,21 @@
         <item>ANONYMOUS_BROWSING</item>
         <item>INCOGNITO</item>
     </string-array>
+
+    <!-- misc.privacy.sanitizeSharingLinksPatch -->
+    <string-array name="morphe_share_link_domain_entries">
+        <item>@string/morphe_share_link_domain_entry_reddit</item>
+        <item>@string/morphe_share_link_domain_entry_vxreddit</item>
+        <item>@string/morphe_share_link_domain_entry_redditez</item>
+        <item>@string/morphe_share_link_domain_entry_custom</item>
+    </string-array>
+    <string-array name="morphe_share_link_domain_entry_values" translatable="false">
+        <item>REDDIT</item>
+        <item>VXREDDIT</item>
+        <item>REDDITEZ</item>
+        <item>CUSTOM</item>
+    </string-array>
+
     <!-- layout.glassnav.glassNavigationBarPatch -->
     <string-array name="morphe_glass_navigation_bar_color_entries">
         <item>@string/morphe_glass_navigation_bar_color_entry_auto</item>
@@ -138,5 +153,33 @@
         <item>DEFAULT</item>
         <item>MENU</item>
         <item>MENU_AND_HOLD</item>
+    </string-array>
+
+    <!-- layout.contenttypefilter.contentTypeFilterPatch -->
+    <string-array name="morphe_content_type_filter_entries">
+        <item>@string/morphe_content_type_filter_entry_all</item>
+        <item>@string/morphe_content_type_filter_entry_videos</item>
+        <item>@string/morphe_content_type_filter_entry_images</item>
+        <item>@string/morphe_content_type_filter_entry_text</item>
+        <item>@string/morphe_content_type_filter_entry_links</item>
+    </string-array>
+    <string-array name="morphe_content_type_filter_entry_values" translatable="false">
+        <item>ALL</item>
+        <item>VIDEOS</item>
+        <item>IMAGES</item>
+        <item>TEXT</item>
+        <item>LINKS</item>
+    </string-array>
+
+    <!-- layout.theme.themePatch -->
+    <string-array name="morphe_theme_material_you_strength_entries">
+        <item>@string/morphe_theme_material_you_strength_entry_light</item>
+        <item>@string/morphe_theme_material_you_strength_entry_medium</item>
+        <item>@string/morphe_theme_material_you_strength_entry_vivid</item>
+    </string-array>
+    <string-array name="morphe_theme_material_you_strength_entry_values" translatable="false">
+        <item>LIGHT</item>
+        <item>MEDIUM</item>
+        <item>VIVID</item>
     </string-array>
 </resources>

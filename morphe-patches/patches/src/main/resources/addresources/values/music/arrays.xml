@@ -135,6 +135,38 @@
         <item>MILLISECONDS_11000</item>
         <item>MILLISECONDS_12000</item>
     </string-array>
+    <string-array name="morphe_music_crossfade_seek_duration_entries">
+        <item>@string/morphe_crossfade_duration_150ms</item>
+        <item>@string/morphe_crossfade_duration_250ms</item>
+        <item>@string/morphe_crossfade_duration_500ms</item>
+        <item>@string/morphe_crossfade_duration_750ms</item>
+        <item>@string/morphe_duration_1s</item>
+    </string-array>
+    <string-array name="morphe_music_crossfade_seek_duration_entry_values">
+        <item>MILLISECONDS_150</item>
+        <item>MILLISECONDS_250</item>
+        <item>MILLISECONDS_500</item>
+        <item>MILLISECONDS_750</item>
+        <item>MILLISECONDS_1000</item>
+    </string-array>
+    <string-array name="morphe_music_crossfade_pause_fade_duration_entries">
+        <item>@string/morphe_crossfade_duration_150ms</item>
+        <item>@string/morphe_crossfade_duration_250ms</item>
+        <item>@string/morphe_crossfade_duration_400ms</item>
+        <item>@string/morphe_crossfade_duration_600ms</item>
+        <item>@string/morphe_crossfade_duration_800ms</item>
+        <item>@string/morphe_duration_1s</item>
+        <item>@string/morphe_crossfade_duration_1500ms</item>
+    </string-array>
+    <string-array name="morphe_music_crossfade_pause_fade_duration_entry_values">
+        <item>MILLISECONDS_150</item>
+        <item>MILLISECONDS_250</item>
+        <item>MILLISECONDS_400</item>
+        <item>MILLISECONDS_600</item>
+        <item>MILLISECONDS_800</item>
+        <item>MILLISECONDS_1000</item>
+        <item>MILLISECONDS_1500</item>
+    </string-array>
 
     <!-- misc.spoof.spoofVideoStreamsPatch -->
     <string-array name="morphe_spoof_video_streams_client_type_entries">
@@ -301,6 +333,24 @@
         <item>same_side</item>
         <item>center</item>
     </string-array>
+    <string-array name="morphe_music_lyrics_player_live_gap_intro_entries">
+        <item>@string/morphe_music_lyrics_player_live_gap_intro_1</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_intro_2</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_intro_3</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_intro_4</item>
+    </string-array>
+    <string-array name="morphe_music_lyrics_player_live_gap_interlude_entries">
+        <item>@string/morphe_music_lyrics_player_live_gap_interlude_1</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_interlude_2</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_interlude_3</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_interlude_4</item>
+    </string-array>
+    <string-array name="morphe_music_lyrics_player_live_gap_outro_entries">
+        <item>@string/morphe_music_lyrics_player_live_gap_outro_1</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_outro_2</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_outro_3</item>
+        <item>@string/morphe_music_lyrics_player_live_gap_outro_4</item>
+    </string-array>
 
     <!-- The character tables a custom Rime word list may fall back to. A build offering another
          reading adds one row beside its token in the values array; nothing else changes. -->
@@ -317,4 +367,17 @@
         <item>NONE</item>
     </string-array>
 
+
+    <string-array name="morphe_music_lyrics_word_animation_mode_entries">
+        <item>@string/morphe_music_lyrics_word_anim_smooth</item>
+        <item>@string/morphe_music_lyrics_word_anim_sharp</item>
+        <item>@string/morphe_music_lyrics_word_anim_character</item>
+        <item>@string/morphe_music_lyrics_word_anim_karaoke</item>
+    </string-array>
+    <string-array name="morphe_music_lyrics_word_animation_mode_entry_values">
+        <item>smooth</item>
+        <item>sharp</item>
+        <item>character</item>
+        <item>karaoke</item>
+    </string-array>
 </resources>
