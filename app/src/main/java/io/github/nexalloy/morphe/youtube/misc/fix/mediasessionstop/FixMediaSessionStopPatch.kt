@@ -1,5 +1,6 @@
 package io.github.nexalloy.morphe.youtube.misc.fix.mediasessionstop
 
+import android.app.Activity
 import app.morphe.extension.shared.Logger
 import app.morphe.extension.youtube.patches.FixMediaSessionStopPatch
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
@@ -9,7 +10,10 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_42_or_greater
 import io.github.nexalloy.patch
 import org.luckypray.dexkit.wrap.DexMethod
+import java.lang.ref.WeakReference
 import java.lang.reflect.Field
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Fixes https://github.com/MorpheApp/morphe-patches/issues/4762.
@@ -105,6 +109,87 @@ internal val fixMediaSessionStopPatch = patch(
                 param.result = null
             }
         }
+    }
+
+    // Android 17 mutes the audio of an app in the background, unless a foreground service of the app
+    // was moved to the foreground while the app was visible. Prepare background playback while the
+    // main activity pauses, and stop it on stop if the video did not transition to background.
+    runCatching {
+        val stopMethod = BackgroundPlaybackStopFingerprint.method
+        val prepareMethod = BackgroundPlaybackPrepareFingerprint.method
+        val toForegroundMethod = BackgroundPlaybackToForegroundFingerprint.method
+        val transitionStateField = ::backgroundPlaybackTransitionStateField.field
+        val isPlayingField = ::backgroundPlaybackIsPlayingField.field
+        val appStateField = ::backgroundPlaybackAppStateField.field
+        val isInBackgroundField = ::backgroundPlaybackIsInBackgroundField.field
+
+        // Keep each wrapper alive for the lifetime of its target BackgroundPlayback instance.
+        val wrappers = Collections.synchronizedMap(
+            WeakHashMap<Any, FixMediaSessionStopPatch.BackgroundPlayback>()
+        )
+
+        BackgroundPlaybackConstructorFingerprint.hookMethod {
+            after { param ->
+                val instance = param.thisObject ?: return@after
+                val idleState = transitionStateField.getInt(instance)
+                val instanceRef = WeakReference(instance)
+                val wrapper = object : FixMediaSessionStopPatch.BackgroundPlayback {
+                    override fun patch_stop() {
+                        instanceRef.get()?.let { stopMethod.invoke(it) }
+                    }
+
+                    override fun patch_isIdle(): Boolean {
+                        val target = instanceRef.get() ?: return true
+                        return transitionStateField.getInt(target) == idleState
+                    }
+
+                    override fun patch_prepare() {
+                        instanceRef.get()?.let { prepareMethod.invoke(it) }
+                    }
+
+                    override fun patch_moveToForeground() {
+                        val target = instanceRef.get() ?: return
+                        val appState = appStateField.get(target)
+                        val spoofBackground = appState != null &&
+                            FixMediaSessionStopPatch.isAppInBackground(false) &&
+                            !isInBackgroundField.getBoolean(appState)
+                        if (spoofBackground) {
+                            isInBackgroundField.setBoolean(appState, true)
+                        }
+                        try {
+                            toForegroundMethod.invoke(target)
+                        } finally {
+                            if (spoofBackground) {
+                                isInBackgroundField.setBoolean(appState, false)
+                            }
+                        }
+                    }
+
+                    override fun patch_isPlaying(): Boolean {
+                        val target = instanceRef.get() ?: return false
+                        return isPlayingField.getBoolean(target)
+                    }
+                }
+                wrappers[instance] = wrapper
+                FixMediaSessionStopPatch.setBackgroundPlayback(wrapper)
+            }
+        }
+
+        MainActivityOnPauseFingerprint.hookMethod {
+            before { param ->
+                (param.thisObject as? Activity)?.let {
+                    FixMediaSessionStopPatch.onMainActivityPaused(it)
+                }
+            }
+        }
+
+        MainActivityOnStopFingerprint.hookMethod {
+            after {
+                FixMediaSessionStopPatch.onMainActivityStopped()
+            }
+        }
+    }.onFailure {
+        Logger.printException({ "FixMediaSessionStop: failed to hook Android 17 background playback preparation" }, it)
     }
 
     if (is_21_42_or_greater) {

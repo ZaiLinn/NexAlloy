@@ -15,6 +15,7 @@ import io.github.nexalloy.morphe.fieldAccess
 import io.github.nexalloy.morphe.findFieldDirect
 import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.findMethodListDirect
+import io.github.nexalloy.morphe.literal
 import io.github.nexalloy.morphe.methodCall
 import io.github.nexalloy.morphe.opcode
 import io.github.nexalloy.morphe.resourceLiteral
@@ -23,6 +24,51 @@ import io.github.nexalloy.morphe.youtube.video.speed.custom.TapAndHoldSpeedFinge
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
+
+internal object HideShowMoreButtonSetViewFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        resourceLiteral(ResourceType.ID, "link_text_start"),
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Landroid/widget/TextView;"
+        ),
+        resourceLiteral(ResourceType.ID, "expand_button_container"),
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Landroid/view/View;"
+        )
+    )
+)
+
+internal object HideShowMoreButtonGetParentViewFingerprint : Fingerprint(
+    classFingerprint = HideShowMoreButtonSetViewFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Landroid/view/View;",
+    parameters = listOf()
+)
+
+internal object HideShowMoreButtonFingerprint : Fingerprint(
+    classFingerprint = HideShowMoreButtonSetViewFingerprint,
+    returnType = "V",
+    parameters = listOf("L", "Ljava/lang/Object;"),
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            smali = "Landroid/view/View;->setContentDescription(Ljava/lang/CharSequence;)V"
+        )
+    )
+)
+
+internal val showMoreTextViewField = findFieldDirect {
+    HideShowMoreButtonSetViewFingerprint.instructionMatches[1].instruction.fieldRef!!
+}
+
+internal val showMoreButtonContainerField = findFieldDirect {
+    HideShowMoreButtonSetViewFingerprint.instructionMatches[3].instruction.fieldRef!!
+}
 
 internal object ParseElementFromBufferFingerprint : Fingerprint(
     parameters = listOf("L", "L", "[B", "L", "L"),
@@ -403,3 +449,80 @@ context(_: DexKitBridge)
 private fun timeBarTimelineVisibilityMatch() =
     getTimeBarTimelineTitleVisibilityLegacyFingerprint(TimeBarChapterTitleVisibilityLegacyFingerprint().declaredClass!!.descriptor)
         .matchAll().single()
+
+/**
+ * Enum of the timeline marker types, such as chapters.
+ */
+internal object TimelineMarkerTypeFingerprint : Fingerprint(
+    name = "<clinit>",
+    strings = listOf("AD_MARKER", "LIVE_AD_MARKER", "HEATMAP_MARKER")
+)
+
+/**
+ * Adds a list of timeline markers of a type with a key, such as the Base64 entity key
+ * of the auto-generated chapters.
+ */
+internal object AddTimelineMarkersFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Ljava/lang/String;", "L", "L"),
+    filters = listOf(
+        methodCall(smali = "Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z"),
+        methodCall(smali = "Lj$/util/DesugarCollections;->synchronizedMap(Ljava/util/Map;)Ljava/util/Map;"),
+        fieldAccess(
+            opcode = Opcode.SGET_OBJECT,
+            definingClass = { TimelineMarkerTypeFingerprint().declaredClass!!.descriptor },
+            type = { TimelineMarkerTypeFingerprint().declaredClass!!.descriptor }
+        )
+    )
+)
+
+internal object InformationButtonFingerprint : Fingerprint(
+    parameters = listOf("Landroid/content/Context;"),
+    filters = listOf(
+        resourceLiteral(ResourceType.ID, "information_button"),
+        opcode(Opcode.CHECK_CAST)
+    )
+)
+
+/**
+ * Binds a button renderer, such as the live chat Shop button, to an engagement panel header button.
+ */
+internal object EngagementPanelHeaderButtonFingerprint : Fingerprint(
+    classFingerprint = InformationButtonFingerprint,
+    returnType = "V",
+    parameters = listOf("Landroid/widget/ImageView;", "L"),
+    filters = listOf(
+        methodCall(
+            smali = "Landroid/widget/ImageView;->setOnClickListener(Landroid/view/View\$OnClickListener;)V"
+        ),
+        // Decode the renderer's numeric icon type before mapping it to a drawable.
+        methodCall(opcode = Opcode.INVOKE_STATIC, parameters = listOf("I"), returnType = "L"),
+        // Icon type to drawable resource.
+        methodCall(
+            returnType = "I",
+            parameters = listOf("L"),
+            location = MatchAfterWithin(6)
+        ),
+        methodCall(
+            smali = "Landroid/widget/ImageView;->setImageResource(I)V",
+            location = MatchAfterWithin(5)
+        )
+    )
+)
+
+internal val engagementPanelHeaderIconTypeMethod = findMethodDirect {
+    EngagementPanelHeaderButtonFingerprint.instructionMatches[1].instruction.methodRef!!
+}
+
+/**
+ * 21.46+ Shows the live chat gift button as an overlay above a placeholder in the chat input bar.
+ */
+@RequireAppVersion(minVersion = "21.46.000")
+internal object LiveChatJewelsButtonOverlayFeatureFlagFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        literal(45858211L)
+    )
+)

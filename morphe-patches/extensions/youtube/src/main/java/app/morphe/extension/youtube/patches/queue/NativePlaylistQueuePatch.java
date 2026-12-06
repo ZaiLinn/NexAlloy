@@ -51,6 +51,7 @@ import app.morphe.extension.youtube.patches.AddToQueuePatch;
 import app.morphe.extension.youtube.patches.LoadVideoPatch;
 import app.morphe.extension.youtube.patches.OpenVideosFullscreenHookPatch;
 import app.morphe.extension.youtube.patches.VideoInformation;
+import app.morphe.extension.youtube.patches.playback.PlaybackSessionSnapshot;
 import app.morphe.extension.youtube.patches.originaltitles.RestoreOriginalTitlesPatch;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.FlyoutUtils;
@@ -73,7 +74,7 @@ public final class NativePlaylistQueuePatch {
     private static final int NAVIGATION_TIMEOUT_MILLISECONDS = 10_000;
 
     private static final ByteTrieSearch CARD_COMPONENTS = new ByteTrieSearch(
-            ByteTrieSearch.convertStringsToBytes("video_lockup_with_attachment.eml"));
+            ByteTrieSearch.convertStringsToBytes("video_lockup_with_attachment.e"));
     private static final Map<String, VideoMetadata> metadataCache =
             Collections.synchronizedMap(Utils.createSizeRestrictedMap(1000));
 
@@ -2874,6 +2875,42 @@ public final class NativePlaylistQueuePatch {
     }
 
     @Nullable
+    public static PlaybackSessionSnapshot.Queue captureSessionQueue(String videoId) {
+        if (!isPatchIncluded()) return null;
+        try {
+            PlaylistController controller = controllerRef.get();
+            if (controller == null || !videoId.equals(controller.patch_getVideoId())) return null;
+            if (queue != null && controller.patch_getModel() == publishedModel
+                    && videoId.equals(queue.currentEntry().videoId())) {
+                List<String> videoIds = new ArrayList<>(queue.entries().size());
+                for (PlaylistQueue.Entry entry : queue.entries()) {
+                    videoIds.add(entry.videoId());
+                }
+                return new PlaybackSessionSnapshot.Queue(videoIds, queue.selectedIndex(), queue.repeatMode());
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "captureSessionQueue failure", ex);
+        }
+        return null;
+    }
+
+    public static boolean prepareSessionQueue(PlaybackSessionSnapshot.Queue saved, long positionMilliseconds) {
+        if (saved.nativeRepeatMode() == null || !isPatchIncluded()
+                || !AddToQueuePatch.isNativeQueueEnabled() || ShortsPlayerState.isOpen()) {
+            return false;
+        }
+        // The session is opened only if the new activity has no open player. If the task was swiped away while the
+        // process was kept alive, the player type and the queue are still the ones of the player that was closed.
+        releaseNativeQueue();
+        if (queue != null) {
+            return false;
+        }
+        var candidate = PlaylistQueue.fromSavedVideoIds(saved.videoIds(), saved.selectedIndex(), saved.nativeRepeatMode());
+        expectQueueStart(new QueueStart(candidate, VideoInformation.getVideoId(), positionMilliseconds));
+        return true;
+    }
+
+    @Nullable
     private static PlaylistController playingPlaylistController() {
         PlaylistController controller = controllerRef.get();
         PlayerType type = PlayerType.getCurrent();
@@ -3046,7 +3083,7 @@ public final class NativePlaylistQueuePatch {
         }
     }
 
-    private static void startQueue(QueueStart start) {
+    private static void expectQueueStart(QueueStart start) {
         cancelPlaylistAddition();
         cancelPlaylistRequest();
         clearPendingQueueStart();
@@ -3064,7 +3101,10 @@ public final class NativePlaylistQueuePatch {
         // Fresh starts and Undo both open from the feed, whose preview can otherwise
         // replace the requested video's playback before the queue attaches.
         pendingQueueStartInlinePlaybackBlockId = LoadVideoPatch.blockInlinePlaybackUntilPlayerOpens();
+    }
 
+    private static void startQueue(QueueStart start) {
+        expectQueueStart(start);
         try {
             LoadVideoPatch.openVideoIntent(start.watchUrl(), false);
         } catch (RuntimeException ex) {

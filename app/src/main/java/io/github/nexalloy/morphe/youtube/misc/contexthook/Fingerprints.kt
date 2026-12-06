@@ -8,6 +8,7 @@ import io.github.nexalloy.morphe.InstructionFilter
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterImmediately
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterWithin
 import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.StrictQuery
 import io.github.nexalloy.morphe.accessFlags
 import io.github.nexalloy.morphe.fieldAccess
 import io.github.nexalloy.morphe.findFieldDirect
@@ -90,6 +91,49 @@ val clientVersionField = findFieldDirect {
 
 val messageLiteBuilderField = findFieldDirect {
     BuildDummyClientContextBodyFingerprint.instructionMatches.first().instruction.fieldRef!!
+}
+
+/**
+ * Builds the user info of the context with the incognito flag of the identity.
+ * The first match is the incognito getter of the identity, the second puts the flag
+ * in the user info and the last puts the user info in the context.
+ *
+ * Several methods share the same signature, so instruction matching must disambiguate
+ * the candidates.
+ *
+ * @param contextClass Context class, which is obfuscated in 21.30 and older.
+ */
+@StrictQuery
+private class BuildIncognitoUserInfoFingerprint(contextClass: String) : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = contextClass,
+    parameters = listOf("L"),
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_INTERFACE,
+            returnType = "Z",
+            parameters = emptyList()
+        ),
+        fieldAccess(
+            opcode = Opcode.IPUT_BOOLEAN,
+            location = MatchAfterWithin(12)
+        ),
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = contextClass,
+            location = MatchAfterWithin(14)
+        ),
+    )
+)
+
+internal val userIncognitoField = findFieldDirect {
+    val contextClass = clientInfoField().declaredClass!!.descriptor
+    BuildIncognitoUserInfoFingerprint(contextClass).instructionMatches[1].instruction.fieldRef!!
+}
+
+internal val userInfoField = findFieldDirect {
+    val contextClass = clientInfoField().declaredClass!!.descriptor
+    BuildIncognitoUserInfoFingerprint(contextClass).instructionMatches.last().instruction.fieldRef!!
 }
 
 @get:RequireAppVersion(maxVersion = "21.20.000")

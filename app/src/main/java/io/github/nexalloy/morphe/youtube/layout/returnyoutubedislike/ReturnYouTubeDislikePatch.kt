@@ -3,6 +3,8 @@ package io.github.nexalloy.morphe.youtube.layout.returnyoutubedislike
 import app.morphe.extension.shared.returnyoutubedislike.ui.ReturnYouTubeDislikeAboutPreference
 import app.morphe.extension.shared.returnyoutubedislike.ui.ReturnYouTubeDislikeDebugStatsPreferenceCategory
 import app.morphe.extension.youtube.patches.ReturnYouTubeDislikePatch
+import app.morphe.extension.youtube.patches.ReturnYouTubeDislikeVideoDetailsPatch
+import io.github.nexalloy.morphe.shared.misc.proto.hookElement
 import io.github.nexalloy.morphe.shared.layout.returnyoutubedislike.LikeEndpointParserFingerprint
 import io.github.nexalloy.morphe.shared.layout.returnyoutubedislike.endpointServiceNameField
 import io.github.nexalloy.morphe.shared.layout.returnyoutubedislike.hookLikeDislikeButtons
@@ -22,6 +24,7 @@ import io.github.nexalloy.morphe.shared.misc.textcomponent.textComponentPatch
 import io.github.nexalloy.morphe.youtube.misc.playertype.PlayerTypeHook
 import io.github.nexalloy.morphe.youtube.misc.feedcards.feedVideoCardsHookPatch
 import io.github.nexalloy.morphe.youtube.misc.fix.videoactionbar.restoreOldVideoActionBarPatch
+import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.morphe.youtube.video.videoid.VideoId
@@ -42,7 +45,8 @@ val returnYouTubeDislikePatch = patch(
         VideoInformationPatch,
         PlayerTypeHook,
         feedVideoCardsHookPatch,
-        restoreOldVideoActionBarPatch
+        restoreOldVideoActionBarPatch,
+        elementProtoParserHookPatch,
     )
 
     PreferenceScreen.RETURN_YOUTUBE_DISLIKE.addPreferences(
@@ -114,4 +118,7 @@ val returnYouTubeDislikePatch = patch(
         ReturnYouTubeDislikePatch::onComponentHostContentDescription,
         ReturnYouTubeDislikePatch::onYogaSetWidth
     )
+
+    // Adds a dislikes row to the 'Video details' section of the description.
+    hookElement(ReturnYouTubeDislikeVideoDetailsPatch::addDislikesRow)
 }

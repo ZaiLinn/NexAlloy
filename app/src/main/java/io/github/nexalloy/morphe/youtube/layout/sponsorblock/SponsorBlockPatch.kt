@@ -9,6 +9,7 @@ import app.morphe.extension.shared.ResourceUtils
 import app.morphe.extension.shared.sponsorblock.objects.SegmentCategoryPreference
 import app.morphe.extension.shared.sponsorblock.ui.SponsorBlockAboutPreference
 import app.morphe.extension.youtube.settings.preference.ChannelWhitelistPreference
+import app.morphe.extension.youtube.sponsorblock.SponsorBlockUtils
 import app.morphe.extension.youtube.sponsorblock.YouTubeSponsorBlockConfig
 import app.morphe.extension.youtube.sponsorblock.preferences.SponsorBlockApiUrlPreference
 import app.morphe.extension.youtube.sponsorblock.preferences.SponsorBlockCreateSegmentSwitchPreference
@@ -40,6 +41,7 @@ import io.github.nexalloy.morphe.youtube.misc.playertype.PlayerTypeHook
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_36_or_greater
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
+import io.github.nexalloy.morphe.youtube.video.information.SeekFingerprint
 import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.morphe.youtube.video.information.onCreateHook
 import io.github.nexalloy.morphe.youtube.video.information.videoTimeHook
@@ -81,6 +83,7 @@ val SponsorBlock = patch(
             key = "morphe_sb_appearance_category",
             sorting = PreferenceScreenPreference.Sorting.UNSORTED,
             preferences = setOf(
+                ListPreference("morphe_sb_chapters"),
                 SwitchPreference("morphe_sb_voting_button", summary = true),
                 SwitchPreference("morphe_sb_compact_skip_button", summary = true),
                 SwitchPreference("morphe_sb_auto_hide_skip_button", summary = true),
@@ -189,6 +192,9 @@ val SponsorBlock = patch(
 
     // Hook the video time methods.
     videoTimeHook(YouTubeSponsorBlockConfig::setVideoTime)
+    SeekFingerprint.hookMethod {
+        before { SponsorBlockUtils.onVideoSeek(it.args[0] as Long) }
+    }
     hookVideoId(YouTubeSponsorBlockConfig::setCurrentVideoId)
 
     // Seekbar drawing

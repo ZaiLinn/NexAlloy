@@ -53,6 +53,7 @@ val HideShortsComponents = patch(
         // Like fountain may no longer be used by YT anymore.
         //SwitchPreference("morphe_hide_shorts_like_fountain"),
         SwitchPreference("morphe_disable_shorts_double_tap_to_like"),
+        SwitchPreference("morphe_hide_shorts_action_button_labels"),
         SwitchPreference("morphe_hide_shorts_like_button"),
         SwitchPreference("morphe_hide_shorts_comments_button", titleKey = "morphe_hide_comments_button_title"),
         SwitchPreference("morphe_hide_shorts_save_button", titleKey = "morphe_hide_save_button_title"),
@@ -92,6 +93,28 @@ val HideShortsComponents = patch(
         SwitchPreference("morphe_hide_shorts_video_title", titleKey = "morphe_hide_video_title_title"),
         SwitchPreference("morphe_hide_shorts_sound_metadata_label"),
 //                SwitchPreference("morphe_hide_shorts_navigation_bar"),
+    )
+
+    PreferenceScreen.SHORTS.addPreferences(
+        PreferenceCategory(
+            titleKey = "morphe_shorts_feed_category_title",
+            preferences = buildSet {
+                // 20.26 has no horizontal carousels of Shorts.
+                if (is_20_51_or_greater) {
+                    add(SwitchPreference("morphe_disable_shorts_horizontal_swiping"))
+                }
+                add(
+                    SwitchPreference(
+                        "morphe_hide_shorts_live_streams",
+                        titleKey = "morphe_hide_live_streams_title"
+                    )
+                )
+                // 20.26 receives no content type, so posts cannot be found.
+                if (is_20_51_or_greater) {
+                    add(SwitchPreference("morphe_hide_shorts_posts"))
+                }
+            }
+        )
     )
 
     PreferenceScreen.SHORTS.addPreferences(

@@ -219,11 +219,13 @@ val NavigationBar = patch(
     insertLiteralOverride(45631257L, NavigationBarPatch::useFeedBehindNavigationBar)
     insertLiteralOverride(45633329L, NavigationBarPatch::useTranslucentNavigationBarStyle)
 
-    // Transparent and opaque styles omit the blur, which can crash Android 12 and 13.
+    // Transparent and opaque styles omit the blur. On Android 12 and 13 the view behind the bar
+    // is drawn into the blur without the player surface, which crashes the app while the player moves.
     // On Android 14+ (UPSIDE_DOWN_CAKE), useNavigationBarBlur is an identity no-op unless
     // NAVIGATION_BAR_STYLE (rebootApp = true) is TRANSPARENT or OPAQUE; skip hooking
     // Canvas/RecordingCanvas.isHardwareAccelerated globally when unnecessary.
     val navBarStyle = Settings.NAVIGATION_BAR_STYLE.get()
+    val blurWithoutSurfaces = Build.VERSION.SDK_INT in Build.VERSION_CODES.S until Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     val needsBlurOverride = Build.VERSION.SDK_INT in 29 until Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
         navBarStyle == NavigationBarPatch.NavigationBarStyle.TRANSPARENT ||
         navBarStyle == NavigationBarPatch.NavigationBarStyle.OPAQUE
@@ -232,13 +234,26 @@ val NavigationBar = patch(
             Canvas::class.java,
             Class.forName("android.graphics.RecordingCanvas")
         )
+        val blurHooks = mutableListOf<Pair<java.lang.reflect.Member, HookDsl<IScopedHookCallback>.() -> Unit>>()
         canvases.map { it.getMethod("isHardwareAccelerated") }.distinct().forEach { hardwareAccelerated ->
-            NavigationBarBlurDrawFingerprint.hookMethod(scopedHook(hardwareAccelerated) {
+            blurHooks += hardwareAccelerated to {
                 after {
                     it.result = NavigationBarPatch.useNavigationBarBlur(it.result as Boolean)
                 }
-            })
+            }
         }
+        if (blurWithoutSurfaces) {
+            val viewDraw = View::class.java.getDeclaredMethod("draw", Canvas::class.java)
+            blurHooks += viewDraw to {
+                before {
+                    if (innerDepth == 0) {
+                        NavigationBarPatch.drawNavigationBarBlurSource(it.thisObject as View, it.args[0] as Canvas)
+                        it.result = null
+                    }
+                }
+            }
+        }
+        NavigationBarBlurDrawFingerprint.hookMethod(scopedHook(*blurHooks.toTypedArray()))
     }
 
     // With the keyboard open, the bottom inset also holds the keyboard, so the bar covering

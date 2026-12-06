@@ -8,6 +8,7 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_21_or_greater
 import io.github.nexalloy.patch
 import org.luckypray.dexkit.wrap.DexMethod
 import java.lang.reflect.Field
+import java.lang.reflect.Method
 
 enum class Endpoint {
     BROWSE(BrowseEndpointParentFingerprint),
@@ -27,6 +28,7 @@ enum class Endpoint {
 
     val matchers: List<PatchExecutor.() -> List<DexMethod>>
     val hooks = mutableListOf<(request: Any, clientInfo: Any) -> Unit>()
+    val contextHooks = mutableListOf<(request: Any, context: Any) -> Unit>()
 
     constructor(vararg parentFingerprints: Fingerprint) {
         this.matchers = parentFingerprints.map { { listOf(it.dexMethod) } }
@@ -43,7 +45,13 @@ val clientContextHookPatch = patch(
     dependsOn(VersionCheck)
 
     val clientInfoField = ::clientInfoField.field
-    val messageLiteBuilderField = ::messageLiteBuilderField.field
+    val messageLiteBuilderField = ::messageLiteBuilderField.field.apply { isAccessible = true }
+    messageLiteBuilderFieldRef = messageLiteBuilderField
+    val messageLiteBuilderClass = messageLiteBuilderField.declaringClass
+    val messageLiteClass = messageLiteBuilderField.type
+    messageLiteToBuilderMethodRef = messageLiteClass.getMethod("toBuilder")
+    messageLiteBuilderCopyOnWriteMethodRef = messageLiteBuilderClass.getMethod("copyOnWrite")
+    messageLiteBuilderBuildMethodRef = messageLiteBuilderClass.getMethod("build")
 
     val messageLiteBuilderMethod = if (is_21_20_or_greater)
         ::messageLiteBuilderMethod.method else
@@ -51,6 +59,8 @@ val clientContextHookPatch = patch(
 
     clientVersionFieldRef = ::clientVersionField.field
     osNameFieldRef = ::osNameField.field
+    userIncognitoFieldRef = ::userIncognitoField.field.apply { isAccessible = true }
+    userInfoFieldRef = ::userInfoField.field.apply { isAccessible = true }
 //    clientFormFactorFieldRef = ::clientFormFactorField.field
 
     Endpoint.entries.forEach { endpoint ->
@@ -58,15 +68,23 @@ val clientContextHookPatch = patch(
             matcher().forEach { method ->
                 method.hookMethod {
                     after {
-                        val clientInfo = it.thisObject
+                        val context = it.thisObject
                             .let { messageLiteBuilderMethod(it) }
-                            .let { messageLiteBuilderField.get(it) }
-                            .let { clientInfoField.get(it) }
+                            ?.let { messageLiteBuilderField.get(it) }
+                            ?: return@after
 
-                        if (clientInfo != null)
+                        if (endpoint.contextHooks.isNotEmpty()) {
+                            endpoint.contextHooks.forEach { hook ->
+                                hook(it.thisObject, context)
+                            }
+                        }
+
+                        val clientInfo = clientInfoField.get(context)
+                        if (clientInfo != null) {
                             endpoint.hooks.forEach { hook ->
                                 hook(it.thisObject, clientInfo)
                             }
+                        }
                     }
                 }
             }
@@ -76,6 +94,12 @@ val clientContextHookPatch = patch(
 
 lateinit var clientVersionFieldRef: Field
 lateinit var osNameFieldRef: Field
+private lateinit var messageLiteBuilderFieldRef: Field
+private lateinit var messageLiteToBuilderMethodRef: Method
+private lateinit var messageLiteBuilderCopyOnWriteMethodRef: Method
+private lateinit var messageLiteBuilderBuildMethodRef: Method
+private lateinit var userIncognitoFieldRef: Field
+private lateinit var userInfoFieldRef: Field
 //lateinit var clientFormFactorFieldRef: Field
 
 fun addClientVersionHook(endPoint: Endpoint, hook: (String?) -> String) {
@@ -87,6 +111,21 @@ fun addClientVersionHook(endPoint: Endpoint, hook: (String?) -> String) {
 fun addOSNameHook(endPoint: Endpoint, hook: (String?) -> String) {
     endPoint.hooks.add { _, clientInfo ->
         osNameFieldRef.set(clientInfo, hook(osNameFieldRef.get(clientInfo) as String?))
+    }
+}
+
+fun addUserIncognitoHook(endPoint: Endpoint, hook: (Boolean) -> Boolean) {
+    endPoint.contextHooks.add { _, context ->
+        val userInfo = userInfoFieldRef.get(context) ?: return@add
+        val current = userIncognitoFieldRef.getBoolean(userInfo)
+        val updated = hook(current)
+        if (current == updated) return@add
+        val builder = messageLiteToBuilderMethodRef.invoke(userInfo)
+        messageLiteBuilderCopyOnWriteMethodRef.invoke(builder)
+        val mutableUserInfo = messageLiteBuilderFieldRef.get(builder)
+        userIncognitoFieldRef.setBoolean(mutableUserInfo, updated)
+        val built = messageLiteBuilderBuildMethodRef.invoke(builder)
+        userInfoFieldRef.set(context, built)
     }
 }
 

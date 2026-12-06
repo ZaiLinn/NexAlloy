@@ -24,10 +24,13 @@ import com.facebook.litho.TextContent;
 import com.google.android.libraries.youtube.rendering.ui.pivotbar.PivotBar;
 import com.google.protobuf.MessageLite;
 
+import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +48,7 @@ import app.morphe.extension.shared.settings.BooleanSetting;
 import app.morphe.extension.shared.innertube.GuideResponseOuterClass.NavigationEndpoint;
 import app.morphe.extension.shared.innertube.PushNotification.PushNotificationSupportedRenderers;
 import app.morphe.extension.youtube.patches.LayoutReloadObserverPatch;
+import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.EngagementPanel;
@@ -128,6 +132,8 @@ public final class ShortsFilter extends Filter {
     private final StringFilterGroup reelCarousel;
     private final ByteArrayFilterGroupList reelCarouselBuffer = new ByteArrayFilterGroupList();
     private final ByteArrayFilterGroup searchResultsBuffer;
+    private final StringFilterGroup horizontalShelfIdentifier;
+    private final ByteArrayFilterGroup regularVideoThumbnailBuffer;
     private final StringFilterGroup shelfHeaderIdentifier;
     private final StringFilterGroup shelfHeaderPath;
     private final StringFilterGroup shortsActionBar;
@@ -171,12 +177,24 @@ public final class ShortsFilter extends Filter {
                 "shelf_header.e"
         );
 
-        addIdentifierCallbacks(shortsIdentifiers, channelProfile, shelfHeaderIdentifier);
+        // Shelves of the modern home feed layout, such as Breaking news, whose videos can be Shorts.
+        horizontalShelfIdentifier = new StringFilterGroup(
+                null,
+                "horizontal_shelf.e"
+        );
+
+        addIdentifierCallbacks(shortsIdentifiers, channelProfile, shelfHeaderIdentifier, horizontalShelfIdentifier);
 
         searchResultsBuffer = new ByteArrayFilterGroup(
                 null,
                 // Search page of the endpoints of the Shorts, as a length-prefixed proto string.
                 new byte[]{0x32, 0x06, 's', 'e', 'a', 'r', 'c', 'h'}
+        );
+
+        // Thumbnail of the regular videos, which the Shorts do not have.
+        regularVideoThumbnailBuffer = new ByteArrayFilterGroup(
+                null,
+                "/mqdefault.jpg"
         );
 
         //
@@ -263,13 +281,6 @@ public final class ShortsFilter extends Filter {
                 // Preview comment that can popup while a Short is playing.
                 // Uses no bundled icons, and instead the users profile photo is shown.
                 "participation_bar.e"
-        );
-
-        StringFilterGroup livePreview = new StringFilterGroup(
-                Settings.HIDE_SHORTS_LIVE_PREVIEW,
-                // Live Shorts preview that can popup while scrolling through Shorts player.
-                // Can be removed if a way to disable live Shorts is found.
-                "live_preview_page_vm.e"
         );
 
         autoDubbedLabel = new StringFilterGroup(
@@ -455,7 +466,6 @@ public final class ShortsFilter extends Filter {
                 likeButton,
                 saveButton,
                 likeFountain,
-                livePreview,
                 pausedOverlayButtons,
                 previewComment,
                 reelCarousel,
@@ -613,6 +623,18 @@ public final class ShortsFilter extends Filter {
                 }
             } else if (matchedGroup == channelProfile) {
                 return !NavigationBar.isSearchBarActive();
+            } else if (matchedGroup == horizontalShelfIdentifier) {
+                // The Shorts of the shelf are hidden one by one as videos of the modern home feed layout,
+                // and the header of the shelf stays. A shelf with only Shorts is hidden as a whole,
+                // which is checked once with the buffer of the whole shelf.
+                if (contentIndex != 0
+                        || Utils.indexOf(path, ".e", identifier.length()) >= 0
+                        // Same check as the videos of the modern home feed layout.
+                        || !contextInterface.isHomeFeedOrRelatedVideo()
+                        || !shortsCompactFeedVideoBuffer.matches(buffer)
+                        || regularVideoThumbnailBuffer.check(buffer).isFiltered()) {
+                    return false;
+                }
             }
 
             // Nested components of the element have their own buffer.
@@ -859,6 +881,199 @@ public final class ShortsFilter extends Filter {
      */
     public static boolean allowDoubleTapToLike(boolean originalValue) {
         return originalValue && !Settings.DISABLE_SHORTS_DOUBLE_TAP_TO_LIKE.get();
+    }
+
+    /**
+     * Field numbers of the ReelWatchSequenceResponse with the entries of the Shorts.
+     */
+    private static final int SEQUENCE_ENTRIES_FIELD = 2;
+    private static final int SEQUENCE_PREFETCHED_ENTRIES_FIELD = 4;
+
+    /**
+     * Path from an entry of the Shorts sequence to the ReelWatchEndpoint:
+     * entry command, ReelWatchEndpoint extension of the command.
+     */
+    private static final int[] REEL_WATCH_ENDPOINT_PATH = {1, 139608561};
+
+    /**
+     * Path from an entry of the Shorts sequence to the params of a horizontal carousel:
+     * entry command, ReelWatchEndpoint extension of the command, sequence params.
+     * If the params are set, the Shorts player shows the Short as the first page of a carousel
+     * of Shorts that are swiped horizontally, and loads the other pages with the params.
+     */
+    private static final int[] HORIZONTAL_SEQUENCE_PARAMS_PATH = {1, 139608561, 66};
+
+    /**
+     * Field number of the sequence params in the ReelWatchEndpoint.
+     */
+    private static final int ENDPOINT_SEQUENCE_PARAMS_FIELD = 66;
+
+    /**
+     * Field number of the content in the ReelWatchEndpoint, and of the content type in the content.
+     */
+    private static final int ENDPOINT_CONTENT_FIELD = 39;
+    private static final int CONTENT_TYPE_FIELD = 1;
+
+    /**
+     * Field number of a ReelWatchEndpoint field that only live streams have.
+     * Older app versions such as 20.26 receive no content type, but still receive this field.
+     */
+    private static final int ENDPOINT_LIVE_STREAM_FIELD = 45;
+
+    /**
+     * Content type of a live stream, which the Shorts player shows as a preview page.
+     */
+    private static final long CONTENT_TYPE_LIVE = 3;
+
+    /**
+     * Content type of a post, such as an image post of a channel.
+     */
+    private static final long CONTENT_TYPE_POST = 5;
+
+    /**
+     * Element of the survey page about the previous page of the Shorts sequence,
+     * such as "What did you think of the last post?". The page has no video.
+     */
+    private static final byte[] FOLLOW_UP_SURVEY_ELEMENT =
+            "reel_watch_follow_up_survey".getBytes(StandardCharsets.US_ASCII);
+
+    /**
+     * Injection point.
+     * Removes the live streams, posts and surveys from the Shorts sequence, because hiding
+     * their components would leave empty pages. Removes the params of the horizontal carousels,
+     * so these Shorts are regular Shorts.
+     *
+     * @param response ReelWatchSequenceResponse the Shorts player is about to add the Shorts of.
+     * @return The changed response, or null to keep the original response.
+     */
+    @Nullable
+    public static byte[] filterSequenceResponse(@Nullable MessageLite response) {
+        try {
+            final boolean disableHorizontalSwiping = Settings.DISABLE_SHORTS_HORIZONTAL_SWIPING.get();
+            final boolean hideLive = Settings.HIDE_SHORTS_LIVE_STREAMS.get();
+            final boolean hidePosts = Settings.HIDE_SHORTS_POSTS.get();
+            // The setting is from Hide layout components.
+            final boolean hideSurveys = LayoutComponentsFilter.isPatchIncluded() && Settings.HIDE_SURVEYS.get();
+            if (response == null || !(disableHorizontalSwiping || hideLive || hidePosts || hideSurveys)) {
+                return null;
+            }
+
+            List<ProtoNode> message = ProtoNode.parse(response.toByteArray());
+            if (message == null) {
+                return null;
+            }
+
+            boolean modified = false;
+            Iterator<ProtoNode> iterator = message.iterator();
+            while (iterator.hasNext()) {
+                ProtoNode field = iterator.next();
+                final int fieldNumber = field.getFieldNumber();
+                if (fieldNumber != SEQUENCE_ENTRIES_FIELD && fieldNumber != SEQUENCE_PREFETCHED_ENTRIES_FIELD) {
+                    continue;
+                }
+
+                byte[] entry = field.getPayload();
+                List<ProtoNode> endpoint = getMessage(entry, REEL_WATCH_ENDPOINT_PATH);
+                final String removedPageType = getRemovedPageType(entry, endpoint, hideLive, hidePosts, hideSurveys);
+                if (removedPageType != null) {
+                    Logger.printDebug(() -> "Removing " + removedPageType + " from Shorts sequence response");
+                    iterator.remove();
+                    modified = true;
+                    continue;
+                }
+
+                if (disableHorizontalSwiping && ProtoNode.field(endpoint, ENDPOINT_SEQUENCE_PARAMS_FIELD) != null) {
+                    byte[] entryWithoutCarousel = removeField(entry, HORIZONTAL_SEQUENCE_PARAMS_PATH, 0);
+                    if (entryWithoutCarousel != null) {
+                        Logger.printDebug(() -> "Removing horizontal carousel from Shorts sequence response");
+                        field.setPayload(entryWithoutCarousel);
+                        modified = true;
+                    }
+                }
+            }
+
+            return modified ? ProtoNode.write(message) : null;
+        } catch (Exception ex) {
+            Logger.printException(() -> "filterSequenceResponse failure", ex);
+            return null;
+        }
+    }
+
+    /**
+     * @param endpoint Fields of the ReelWatchEndpoint of the entry, or null if the entry has none.
+     * @return The type of page to remove, or null to keep the entry.
+     */
+    @Nullable
+    private static String getRemovedPageType(byte[] entry, @Nullable List<ProtoNode> endpoint,
+                                             boolean hideLive, boolean hidePosts, boolean hideSurveys) {
+        ProtoNode contentTypeField = ProtoNode.field(parseMessageField(endpoint, ENDPOINT_CONTENT_FIELD), CONTENT_TYPE_FIELD);
+        Long contentType = contentTypeField == null ? null : contentTypeField.getVarint();
+        if (contentType == null) {
+            if (hideLive && ProtoNode.field(endpoint, ENDPOINT_LIVE_STREAM_FIELD) != null) {
+                return "live stream";
+            }
+            return hideSurveys && FeedVideoCardsPatch.contains(entry, FOLLOW_UP_SURVEY_ELEMENT)
+                    ? "survey"
+                    : null;
+        }
+
+        if (hideLive && contentType == CONTENT_TYPE_LIVE) {
+            return "live stream";
+        }
+        if (hidePosts && contentType == CONTENT_TYPE_POST) {
+            return "post";
+        }
+        return null;
+    }
+
+    /**
+     * Each level is parsed from its own bytes, like {@link #removeField(byte[], int[], int)}.
+     *
+     * @return The fields of the message at the field number path, or null if there is no such message.
+     */
+    @Nullable
+    private static List<ProtoNode> getMessage(byte[] message, int... path) {
+        List<ProtoNode> fields = ProtoNode.parse(message);
+        for (int fieldNumber : path) {
+            fields = parseMessageField(fields, fieldNumber);
+        }
+        return fields;
+    }
+
+    /**
+     * @return The fields of the message field, parsed from its own bytes, or null if there is no such field.
+     */
+    @Nullable
+    private static List<ProtoNode> parseMessageField(@Nullable List<ProtoNode> message, int fieldNumber) {
+        ProtoNode field = ProtoNode.field(message, fieldNumber);
+        return field == null ? null : ProtoNode.parse(field.getPayload());
+    }
+
+    /**
+     * Each level is parsed from its own bytes, because the parser keeps a message field
+     * as text if its bytes happen to be valid text.
+     *
+     * @param path Field numbers of the message fields that contain the field, then the field number of the field.
+     * @return The message without the field, or null if the message has no such field.
+     */
+    @Nullable
+    private static byte[] removeField(byte[] message, int[] path, int depth) throws IOException {
+        List<ProtoNode> fields = ProtoNode.parse(message);
+        ProtoNode field = ProtoNode.field(fields, path[depth]);
+        if (field == null) {
+            return null;
+        }
+
+        if (depth == path.length - 1) {
+            fields.remove(field);
+        } else {
+            byte[] payload = removeField(field.getPayload(), path, depth + 1);
+            if (payload == null) {
+                return null;
+            }
+            field.setPayload(payload);
+        }
+        return ProtoNode.write(fields);
     }
 
     /**

@@ -8,6 +8,7 @@ import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.patch
+import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 
 internal val feedCardLayoutPatch = patch(
     name = "Feed card layout",
@@ -22,6 +23,7 @@ internal val feedCardLayoutPatch = patch(
             entryValuesKey = "nexalloy_feed_card_layout_entry_values",
         )
     )
+    setExtensionIsPatchIncluded(FeedCardLayoutPatch::class.java)
     hookElement { bytes ->
         if (bytes != null && Settings.FEED_CARD_LAYOUT.get() == FeedCardLayout.CLASSIC) {
             FeedCardLayoutPatch.setFeedCardLayout(bytes)

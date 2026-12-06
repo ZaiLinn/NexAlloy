@@ -5,6 +5,7 @@ import app.morphe.extension.youtube.patches.CopyTranscriptPatch
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.youtube.layout.flyout.flyoutPatch
+import io.github.nexalloy.morphe.youtube.misc.chapters.chaptersHookPatch
 import io.github.nexalloy.morphe.youtube.misc.engagement.EngagementPanelHook
 import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.patch
@@ -17,12 +18,14 @@ val CopyTranscript = patch(
     dependsOn(
         EngagementPanelHook,
         VideoInformationPatch,
+        chaptersHookPatch,
         flyoutPatch,
     )
 
     settingsMenuCaptionGroup.addAll(listOf(
         SwitchPreference("morphe_copy_transcript", summary = true),
         SwitchPreference("morphe_copy_transcript_timestamps", summary = true),
+        SwitchPreference("morphe_copy_transcript_chapters", summary = true),
         SwitchPreference("morphe_copy_transcript_shorts_flyout", summary = true),
     ))
 

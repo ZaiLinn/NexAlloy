@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package app.morphe.extension.youtube.innertube.elementtexts;
 
+import "app/morphe/extension/youtube/innertube/next_response.proto";
+
 option optimize_for = LITE_RUNTIME;
 option java_package = "app.morphe.extension.youtube.innertube";
 option java_outer_classname = "ElementTexts";
@@ -248,6 +250,7 @@ message ViewModelHolder {
     LockupViewModel lockupViewModel = 8179;
     // Post that shares a post of another channel (shared_post.eml).
     SharedPostViewModel sharedPostViewModel = 1965;
+    app.morphe.extension.youtube.innertube.ViewRepliesButtonViewModel viewRepliesButtonViewModel = 1708;
     // Item of a sheet, such as a channel of a collaboration video.
     ListItemViewModel listItemViewModel = 489973921;
 }
@@ -325,6 +328,7 @@ message CommentData {
 }
 
 message CommentProperties {
+    string commentId = 1; // Reply ids begin with the parent comment id and a dot.
     AttributedText content = 3;
 }
 

@@ -5,6 +5,7 @@ package io.github.nexalloy.morphe.youtube.layout.hide.general
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import app.morphe.extension.shared.ResourceUtils.getDimenIdentifier
 import app.morphe.extension.shared.ResourceUtils.getIdIdentifier
@@ -19,6 +20,7 @@ import app.morphe.extension.youtube.patches.components.KeywordContentFilter
 import app.morphe.extension.youtube.patches.components.LayoutComponentsFilter
 import app.morphe.extension.youtube.patches.spans.SanitizeVideoSubtitleFilter
 import app.morphe.extension.youtube.patches.spans.SearchLinksFilter
+import app.morphe.extension.youtube.settings.Settings
 import app.morphe.extension.youtube.settings.preference.HTMLPreference
 import app.morphe.extension.youtube.settings.preference.KeywordContentStatsPreferenceCategory
 import com.google.protobuf.CodedInputStream
@@ -56,8 +58,10 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_31_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_11_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_23_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_25_or_greater
+import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_46_or_greater
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
+import io.github.nexalloy.morphe.youtube.misc.settings.SettingsHook
 import io.github.nexalloy.morphe.youtube.shared.hookYouTubeViewById
 import io.github.nexalloy.morphe.youtube.video.speed.custom.TapAndHoldSpeedFingerprint
 import io.github.nexalloy.new
@@ -128,7 +132,7 @@ val HideLayoutComponents = patch(
 //                        inputType = InputType.TEXT_MULTI_LINE
 //                    )
 //                ),
-                SwitchPreference("morphe_hide_comments_ai_chat_summary"),
+                SwitchPreference("morphe_disable_comment_replies_collapse", summary = true),
                 SwitchPreference("morphe_hide_comments_channel_guidelines"),
                 SwitchPreference("morphe_hide_comments_by_members_header"),
                 SwitchPreference("morphe_hide_comments_section"),
@@ -141,25 +145,36 @@ val HideLayoutComponents = patch(
                 SwitchPreference("morphe_hide_comments_filter_bar_options", summary = true),
                 SwitchPreference("morphe_hide_comments_gif_button"),
                 SwitchPreference("morphe_hide_comments_gifs_and_images", summary = true),
-                SwitchPreference("morphe_hide_comments_gift_animation_and_cards"),
-                SwitchPreference("morphe_hide_comments_gift_button"),
                 SwitchPreference("morphe_hide_comments_info_button"),
-                SwitchPreference("morphe_hide_comments_live_chat_donators_bar"),
-                SwitchPreference("morphe_hide_comments_live_chat_scroll_to_bottom_button"),
-                SwitchPreference("morphe_hide_comments_live_chat_tooltips", summary = true),
                 SwitchPreference("morphe_hide_comments_menu_button", summary = true),
 //                SwitchPreference("morphe_hide_comments_preview_comment", summary = true),
                 SwitchPreference("morphe_hide_comments_none_yet"),
                 SwitchPreference("morphe_hide_comments_preview_comment_cards", summary = true),
                 SwitchPreference("morphe_hide_comments_thanks_button", titleKey = "morphe_hide_thanks_button_title"),
                 SwitchPreference("morphe_hide_comments_timestamp_button"),
-                SwitchPreference("morphe_hide_comments_top_fans_button"),
-                SwitchPreference("morphe_hide_comments_translate_button"),
+                SwitchPreference("morphe_hide_comments_translate_button", titleKey = "morphe_hide_translate_button_title"),
                 SwitchPreference("morphe_sanitize_comments_highlighted_search_links", summary = true)
             ),
             sorting = Sorting.UNSORTED
         ),
+        PreferenceScreenPreference(
+            "morphe_live_chat_screen",
+            preferences = setOf(
+                SwitchPreference("morphe_hide_live_chat_ai_chat_summary"),
+                SwitchPreference("morphe_hide_live_chat_donators_bar"),
+                SwitchPreference("morphe_hide_live_chat_emoji_button", titleKey = "morphe_hide_comments_emoji_button_title"),
+                SwitchPreference("morphe_hide_live_chat_gift_animation_and_cards"),
+                SwitchPreference("morphe_hide_live_chat_gift_button"),
+                SwitchPreference("morphe_hide_live_chat_scroll_to_bottom_button"),
+                SwitchPreference("morphe_hide_live_chat_shop_button", titleKey = "morphe_hide_shop_button_title"),
+                SwitchPreference("morphe_hide_live_chat_thanks_button", titleKey = "morphe_hide_thanks_button_title"),
+                SwitchPreference("morphe_hide_live_chat_timed_reactions", summary = true),
+                SwitchPreference("morphe_hide_live_chat_tooltips", summary = true),
+                SwitchPreference("morphe_hide_live_chat_top_fans_button")
+            )
+        ),
         SwitchPreference("morphe_hide_ask_gemini_button", summary = true),
+        SwitchPreference("morphe_hide_auto_generated_chapters"),
         SwitchPreference("morphe_hide_channel_bar"),
         SwitchPreference("morphe_hide_channel_watermark"),
         SwitchPreference("morphe_hide_chapters_button"),
@@ -272,7 +287,6 @@ val HideLayoutComponents = patch(
                 SwitchPreference("morphe_hide_community_button"),
                 SwitchPreference("morphe_hide_join_button"),
                 SwitchPreference("morphe_hide_links_preview", summary = true),
-                SwitchPreference("morphe_hide_members_only_chip", summary = true),
                 SwitchPreference("morphe_hide_members_shelf", summary = true),
                 SwitchPreference("morphe_hide_posts_shelf"),
                 SwitchPreference("morphe_hide_store_button"),
@@ -312,6 +326,7 @@ val HideLayoutComponents = patch(
 //            ),
 //            SwitchPreference("morphe_hide_account_menu_downloads") // TODO: Account menu filtering.
 //        ),
+        SwitchPreference("morphe_hide_account_menu_privacy_tos_footer"),
 //        SwitchPreference("morphe_hide_floating_microphone_button", summary = true),
         SwitchPreference("morphe_hide_get_premium_button"),
         SwitchPreference("morphe_hide_history_shelf"),
@@ -326,13 +341,13 @@ val HideLayoutComponents = patch(
         SwitchPreference("morphe_hide_invite_to_message_card", summary = true),
         SwitchPreference("morphe_hide_latest_videos_button", summary = true),
         SwitchPreference("morphe_hide_live_streams", summary = true),
+        SwitchPreference("morphe_hide_members_only_videos", summary = true),
         SwitchPreference("morphe_hide_mix_playlists"),
         SwitchPreference("morphe_hide_movies_section"),
         SwitchPreference("morphe_hide_notifications_menu_header", summary = true),
         SwitchPreference("morphe_hide_notify_me_button", summary = true),
         SwitchPreference("morphe_hide_playables", summary = true),
 //        SwitchPreference("morphe_hide_search_term_thumbnails", summary = true),
-//        SwitchPreference("morphe_hide_show_more_button", summary = true),
         SwitchPreference("morphe_hide_subscribed_channels_bar"),
         SwitchPreference("morphe_hide_subscribed_channels_bar_names", summary = true),
         SwitchPreference("morphe_hide_surveys", summary = true),
@@ -375,7 +390,7 @@ val HideLayoutComponents = patch(
 
     addBrowseIdHook(LayoutComponentsFilter::setBrowseId)
     addSearchResultsHook(LayoutComponentsFilter::clearBrowseId)
-    // region hide guidelines sheet shown before commenting
+    // region hide guidelines sheet shown before commenting & disable opening replies page
 
     val mutationBytes = ::entityMutationBytesMethod.method
     EntityMutationPayloadFingerprint.hookMethod {
@@ -383,7 +398,9 @@ val HideLayoutComponents = patch(
             val payload = it.result as? ByteArray ?: return@after
             val bytes = mutationBytes.invoke(it.args[0]) as ByteArray
             val entityType = CodedInputStream.newInstance(bytes).readTag() ushr 3
-            it.result = CommentsFilter.hideGuidelinesSheet(entityType, payload)
+            var result = CommentsFilter.hideGuidelinesSheet(entityType, payload)
+            result = CommentsFilter.removeRepliesPageCommands(entityType, result)
+            it.result = result
         }
     }
 
@@ -635,6 +652,40 @@ val HideLayoutComponents = patch(
 
     // id.jewels_button_container
 
+    // 21.46+ can show the button as an overlay above a placeholder, and the placeholder
+    // keeps its space in the chat input bar. Use the inline button container instead.
+    if (is_21_46_or_greater) {
+        LiveChatJewelsButtonOverlayFeatureFlagFingerprint.hookMethod {
+            after {
+                it.result = CommentsFilter.useLiveChatGiftButtonOverlay(it.result as Boolean)
+            }
+        }
+    }
+
+    // endregion
+
+    // region hide live chat shop button
+
+    EngagementPanelHeaderButtonFingerprint.hookMethod(scopedHook(::engagementPanelHeaderIconTypeMethod.method) {
+        after {
+            val imageView = outerParam.args[0] as? ImageView ?: return@after
+            val iconType = it.result as? Enum<*> ?: return@after
+            CommentsFilter.hideLiveChatShopButton(imageView, iconType)
+        }
+    })
+
+    // endregion
+
+    // region hide auto-generated chapters
+
+    AddTimelineMarkersFingerprint.hookMethod {
+        before {
+            if (LayoutComponentsFilter.hideAutoGeneratedChapters(it.args[0] as? String)) {
+                it.result = null
+            }
+        }
+    }
+
     // endregion
 
     // region hide player chapters & timeline button
@@ -746,4 +797,29 @@ val HideLayoutComponents = patch(
             }
         }
     }
+}
+
+internal val hideShowMoreButtonPatch = patch(
+    description = "Hides the expand button under videos in the search results.",
+) {
+    dependsOn(SettingsHook)
+
+    val textViewField = ::showMoreTextViewField.field.apply { isAccessible = true }
+    val buttonContainerField = ::showMoreButtonContainerField.field.apply { isAccessible = true }
+    val parentViewMethod = HideShowMoreButtonGetParentViewFingerprint.method.apply { isAccessible = true }
+
+    HideShowMoreButtonFingerprint.hookMethod {
+        after {
+            if (it.hasThrowable() || !Settings.HIDE_SHOW_MORE_BUTTON.get()) return@after
+            val binder = it.thisObject ?: return@after
+            val parent = parentViewMethod.invoke(binder) as? View ?: return@after
+            val container = buttonContainerField.get(binder) as? View ?: return@after
+            val text = textViewField.get(binder) as? TextView ?: return@after
+            LayoutComponentsFilter.hideShowMoreButton(parent, container, text)
+        }
+    }
+
+    PreferenceScreen.FEED.addPreferences(
+        SwitchPreference("morphe_hide_show_more_button", summary = true)
+    )
 }

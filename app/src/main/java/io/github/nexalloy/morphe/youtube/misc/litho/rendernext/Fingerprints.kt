@@ -32,6 +32,42 @@ internal object RenderNextEnablementCheckFingerprint : Fingerprint(
 )
 
 /**
+ * Callers of the enablement check, if it reads a proto reader. They create the reader
+ * from the bytes of the element and pass it to the check.
+ */
+@SkipTest
+internal object RenderNextEnablementCheckCallerFingerprint : Fingerprint(
+    filters = listOf(
+        opcode(Opcode.ARRAY_LENGTH),
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf("[B", "I", "I", "Z"),
+            location = MatchAfterWithin(1)
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
+        methodCall(
+            reference = { RenderNextEnablementCheckFingerprint() },
+            location = MatchAfterImmediately()
+        )
+    )
+)
+
+@get:SkipTest
+internal val renderNextEnablementCheckCallers = findMethodListDirect {
+    if (RenderNextEnablementCheckFingerprint().paramTypeNames.firstOrNull() == "byte[]") {
+        emptyList()
+    } else {
+        RenderNextEnablementCheckCallerFingerprint.matchAllOrNull()?.map { it.method } ?: emptyList()
+    }
+}
+
+@get:SkipTest
+internal val renderNextProtoReaderMethod = findMethodDirect {
+    RenderNextEnablementCheckCallerFingerprint.matchAll().first()
+        .instructionMatches[1].instruction.methodRef!!
+}
+
+/**
  * Callers of the enablement check, that decide if an element is RenderNext.
  * The first boolean they read is the RenderNext field of the element config, set by the server.
  */

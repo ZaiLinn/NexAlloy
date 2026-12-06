@@ -1,19 +1,24 @@
 package io.github.nexalloy.morphe.youtube.misc.litho.rendernext
 
+import app.morphe.extension.youtube.patches.DisableRenderNextPatch
 import de.robv.android.xposed.XC_MethodReplacement
 import io.github.nexalloy.morphe.youtube.insertLiteralOverride
+import io.github.nexalloy.morphe.youtube.misc.fix.imagegradient.fixImageGradientEdgesPatch
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_29_or_greater
-import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_47_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_35_or_greater
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
 
 val disableRenderNextPatch = patch(
-    description = "Disables RenderNext, so the app is always rendered with Litho.",
+    description = "Disables RenderNext, so the app is rendered with Litho.",
 ) {
 
-    dependsOn(VersionCheck)
+    dependsOn(
+        VersionCheck,
+        // Litho does not draw some images as RenderNext does.
+        fixImageGradientEdgesPatch
+    )
 
     // Do not provide ElementsServices to the section list, required to convert Litho components.
     insertLiteralOverride(45661418L)
@@ -21,7 +26,38 @@ val disableRenderNextPatch = patch(
     // Do not present elements with RenderNext, even if the server enables it.
     // An element is RenderNext if the enablement check of its proto
     // or the RenderNext field of its config is true.
-    RenderNextEnablementCheckFingerprint.hookMethod(XC_MethodReplacement.returnConstant(false))
+    // The elements styled with CSS keep the check, as Litho cannot style them and they are
+    // presented with RenderNext as the stock app does. The other elements are checked as an empty
+    // element, so they are never RenderNext. Some versions, such as 20.51 and 21.45, pass the bytes
+    // of the element to the check, the others a proto reader created from the bytes.
+    val enablementCheckMethod = RenderNextEnablementCheckFingerprint.method
+    if (enablementCheckMethod.parameterTypes.firstOrNull() == ByteArray::class.java) {
+        RenderNextEnablementCheckFingerprint.hookMethod {
+            before { param ->
+                param.args[0] = DisableRenderNextPatch.getRenderNextCheckElement(param.args[0] as? ByteArray)
+            }
+        }
+    } else {
+        val callers = ::renderNextEnablementCheckCallers.dexMethodList
+        if (callers.isNotEmpty()) {
+            val protoReaderMethod = ::renderNextProtoReaderMethod.method
+            callers.forEach { caller ->
+                caller.hookMethod(scopedHook(protoReaderMethod) {
+                    before { param ->
+                        val bytes = param.args[0] as? ByteArray ?: return@before
+                        val replacement = DisableRenderNextPatch.getRenderNextCheckElement(bytes) ?: return@before
+                        if (replacement !== bytes) {
+                            param.args[0] = replacement
+                            param.args[1] = 0
+                            param.args[2] = replacement.size
+                        }
+                    }
+                })
+            }
+        } else {
+            RenderNextEnablementCheckFingerprint.hookMethod(XC_MethodReplacement.returnConstant(false))
+        }
+    }
 
     val configParentField = ::RenderNextConfigParentField.field
     val configField = ::RenderNextConfigField.field
@@ -46,9 +82,5 @@ val disableRenderNextPatch = patch(
                 if (it.args[0] == 1073830434) it.result = false
             }
         })
-    }
-
-    if (is_20_47_or_greater) {
-        // TOD Safeguard: always present elements with Litho, even if they are RenderNext elements.
     }
 }

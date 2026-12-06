@@ -67,10 +67,12 @@ import app.morphe.extension.youtube.patches.CopyTranscriptPatch;
 import app.morphe.extension.youtube.patches.FeedVideoActionsPatch;
 import app.morphe.extension.youtube.patches.LocalQueuePatch;
 import app.morphe.extension.youtube.patches.LoopCountPatch;
+import app.morphe.extension.youtube.patches.MarkAsWatchedPatch;
 import app.morphe.extension.youtube.patches.PictureinPictureButtonPatch;
 import app.morphe.extension.youtube.patches.PostImageDownloadPatch;
 import app.morphe.extension.youtube.patches.PostTranslatePatch;
 import app.morphe.extension.youtube.patches.SaveToWatchLaterPatch;
+import app.morphe.extension.youtube.patches.ShortsAutoplayPatch;
 import app.morphe.extension.youtube.patches.VideoDelayPatch;
 import app.morphe.extension.youtube.patches.VideoInformation;
 import app.morphe.extension.youtube.patches.ghostplay.GhostPlayPatch;
@@ -997,6 +999,10 @@ public final class FlyoutUtils {
             nextButtonIndex = ShortsPlaybackSpeedFlyoutPatch.addFlyoutButton(flyoutPanel, nextButtonIndex);
         }
 
+        if (ShortsAutoplayPatch.isPatchIncluded()) {
+            nextButtonIndex = ShortsAutoplayPatch.addFlyoutButton(flyoutPanel, nextButtonIndex);
+        }
+
         final String flyoutVideoId = getFlyoutVideoId();
         final String shortVideoId = flyoutVideoId.isEmpty() ? VideoInformation.getVideoId() : flyoutVideoId;
 
@@ -1061,11 +1067,23 @@ public final class FlyoutUtils {
                     allButtonsVideoId
             );
 
-            if (GhostPlayPatch.isPatchIncluded()) {
+            // Not in the menu of the video player, where it would only restart the video
+            // that is already in the watch history.
+            if (GhostPlayPatch.isPatchIncluded() && !flyoutVideoId.isEmpty()) {
                 nextButtonIndex = GhostPlayPatch.addFlyoutButton(
                         flyoutPanel,
                         nextButtonIndex,
-                        allButtonsVideoId
+                        flyoutVideoId
+                );
+            }
+
+            // Not in the menu of the video player either: the video that is playing is added to the
+            // watch history by the app itself.
+            if (MarkAsWatchedPatch.isPatchIncluded() && !flyoutVideoId.isEmpty()) {
+                nextButtonIndex = MarkAsWatchedPatch.addFlyoutButton(
+                        flyoutPanel,
+                        nextButtonIndex,
+                        flyoutVideoId
                 );
             }
 

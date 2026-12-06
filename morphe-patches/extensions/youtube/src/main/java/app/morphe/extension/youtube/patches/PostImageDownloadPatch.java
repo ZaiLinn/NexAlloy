@@ -255,7 +255,7 @@ public final class PostImageDownloadPatch {
 
     private static boolean isPostText(String text) {
         return (text.length() >= MIN_TEXT_LENGTH || isEmojiText(text))
-                && !text.contains(".eml")
+                && !FeedVideoCardsPatch.hasTemplate(text)
                 && !text.startsWith("http");
     }
 
@@ -353,7 +353,7 @@ public final class PostImageDownloadPatch {
 
             String identifier = null;
             for (String text : texts) {
-                if (text.contains(".eml")) {
+                if (FeedVideoCardsPatch.hasTemplate(text)) {
                     identifier = text;
                     break;
                 }
@@ -408,7 +408,7 @@ public final class PostImageDownloadPatch {
             return false;
         }
         for (String text : texts) {
-            if (text.contains(".eml") && (text.contains("options_post") || text.contains("poll_post")
+            if (FeedVideoCardsPatch.hasTemplate(text) && (text.contains("options_post") || text.contains("poll_post")
                     || text.contains("videos_post") || text.contains("shared_post"))) {
                 Logger.printDebug(() -> "Not an image post: " + text);
                 return false;
