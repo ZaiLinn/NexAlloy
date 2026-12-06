@@ -90,6 +90,26 @@ public final class AdvancedVideoQualityMenuPatch {
         });
     }
 
+    public static void onModernFlyoutMenuCreate(RecyclerView recyclerView) {
+        if (!Settings.ADVANCED_VIDEO_QUALITY_MENU.get()) return;
+        recyclerView.getViewTreeObserver().addOnDrawListener(() -> {
+            try {
+                int index = AdvancedVideoQualityMenuFilter.advancedQualityItemIndex;
+                if (index < 0 || !(recyclerView.getChildAt(0) instanceof ViewGroup quickQualityMenu)
+                        || quickQualityMenu.getChildCount() < AdvancedVideoQualityMenuFilter.qualityItemCount
+                        || !(Utils.getParentView(recyclerView, 3) instanceof ViewGroup sheet)) return;
+                View advancedItem = quickQualityMenu.getChildAt(index);
+                if (advancedItem == null) return;
+
+                AdvancedVideoQualityMenuFilter.advancedQualityItemIndex = -1;
+                sheet.setVisibility(View.GONE);
+                if (!advancedItem.callOnClick()) sheet.setVisibility(View.VISIBLE);
+            } catch (Exception ex) {
+                Logger.printException(() -> "onModernFlyoutMenuCreate failure", ex);
+            }
+        });
+    }
+
     /**
      * Injection point.
      * <p>

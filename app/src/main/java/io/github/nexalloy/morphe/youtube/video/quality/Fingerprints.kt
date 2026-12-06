@@ -119,7 +119,7 @@ internal object PlaybackStartParametersInitFingerprint : Fingerprint(
     )
 )
 
-private object VideoQualityItemOnClickParentFingerprint : Fingerprint(
+internal object VideoQualityItemOnClickParentFingerprint : Fingerprint(
     returnType = "V",
     filters = listOf(
         string("VIDEO_QUALITIES_MENU_BOTTOM_SHEET_FRAGMENT")
@@ -176,34 +176,7 @@ val videoQualityMenuViewInflateFingerprint = findMethodListDirect {
     }
 }
 
-val ShowVideoQualityQuickMenuFingerprint = findMethodListDirect {
-    val matcher = Fingerprint(
-        accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-        returnType = "V",
-        strings = listOf("VIDEO_QUALITIES_QUICK_MENU_BOTTOM_SHEET_FRAGMENT"),
-        filters = listOf(
-            opcode(Opcode.MOVE_RESULT),
-            opcode(
-                opcode = Opcode.IF_NEZ,
-                location = MatchAfterWithin(3)
-            ),
-            methodCall(
-                opcode = Opcode.INVOKE_VIRTUAL,
-                name = "getSupportFragmentManager",
-                location = MatchAfterWithin(3)
-            ),
-            methodCall(
-                opcode = Opcode.INVOKE_VIRTUAL,
-                parameters = listOf("L", "Ljava/lang/String;"),
-                returnType = "V",
-                location = MatchAfterWithin(5)
-            )
-        )
-    ).buildMethodMatcher()
-    findMethod { matcher(matcher) }
-}
-
-internal object ShortsQualityMenuFingerprint : Fingerprint(
+internal object PlayerQualityMenuFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     parameters = listOf("Z"),
     returnType = "V",
@@ -215,16 +188,86 @@ internal object ShortsQualityMenuFingerprint : Fingerprint(
     )
 )
 
-internal object ShortsQualityConstructorFingerprint : Fingerprint(
-    classFingerprint = ShortsQualityMenuFingerprint,
+@RequireAppVersion(minVersion = "20.40.00")
+internal object PlayerQualityMenuConstructorFingerprint : Fingerprint(
+    classFingerprint = PlayerQualityMenuFingerprint,
     name = "<init>",
+    filters = listOf(methodCall(smali = "Ljava/lang/Object;-><init>()V")),
+)
+
+@get:RequireAppVersion(minVersion = "20.40.00")
+internal val playerQualityMenuAvailableField = findFieldDirect {
+    val menu = PlayerQualityMenuFingerprint()
+    menu.instructions.first {
+        it.opcode == Opcode.IGET_BOOLEAN.ordinal &&
+            it.fieldRef?.declaredClass?.descriptor == menu.declaredClass!!.descriptor
+    }.fieldRef!!
+}
+
+@RequireAppVersion(minVersion = "20.40.00")
+internal object QualityListMenuViewFingerprint : Fingerprint(
+    classFingerprint = VideoQualityItemOnClickParentFingerprint,
+    returnType = "Landroid/view/View;",
+    parameters = listOf("Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "Landroid/os/Bundle;"),
     filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_INTERFACE,
+            returnType = "Landroid/view/View;",
+            parameters = listOf("Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "Landroid/os/Bundle;"),
+        ),
+    ),
+)
+
+@RequireAppVersion(minVersion = "20.40.00")
+internal object QualitySheetWindowLayoutFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = emptyList(),
+    filters = listOf(
+        methodCall(smali = "Landroid/app/Dialog;->getWindow()Landroid/view/Window;"),
+        methodCall(smali = "Landroid/content/res/TypedArray;->getDimension(IF)F"),
+        methodCall(smali = "Landroid/view/Window;->setLayout(II)V"),
+        methodCall(smali = "Landroid/view/Window;->setBackgroundDrawable(Landroid/graphics/drawable/Drawable;)V"),
+    ),
+)
+
+@RequireAppVersion(minVersion = "20.40.00")
+internal object QualityListStyleFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("[L", "I", "Z"),
+    filters = listOf(
+        string("menu_item_video_quality"),
+        fieldAccess(
+            opcode = Opcode.IPUT,
+            definingClass = { VideoQualityItemOnClickParentFingerprint().declaredClass!!.descriptor },
+            type = "I",
+        ),
+        opcode(Opcode.IF_NE, location = MatchAfterImmediately()),
+        opcode(Opcode.NEW_INSTANCE, location = MatchAfterImmediately()),
+        methodCall(opcode = Opcode.INVOKE_DIRECT, name = "<init>", location = MatchAfterImmediately()),
+        opcode(Opcode.NEW_INSTANCE, location = MatchAfterWithin(3)),
         fieldAccess(
             opcode = Opcode.IPUT_OBJECT,
-            definingClass = "this"
-        )
-    )
+            definingClass = { VideoQualityItemOnClickParentFingerprint().declaredClass!!.descriptor },
+            location = MatchAfterWithin(4),
+        ),
+    ),
 )
+
+@get:RequireAppVersion(minVersion = "20.40.00")
+internal val qualityListStyleField = findFieldDirect {
+    QualityListStyleFingerprint.instructionMatches[1].instruction.fieldRef!!
+}
+
+@get:RequireAppVersion(minVersion = "20.40.00")
+internal val qualityListCurrentQualityRendererConstructor = findMethodDirect {
+    QualityListStyleFingerprint.instructionMatches[4].instruction.methodRef!!
+}
+
+@get:RequireAppVersion(minVersion = "20.40.00")
+internal val qualityListRendererField = findFieldDirect {
+    QualityListStyleFingerprint.instructionMatches.last().instruction.fieldRef!!
+}
 
 internal object ClientAbrStateFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),

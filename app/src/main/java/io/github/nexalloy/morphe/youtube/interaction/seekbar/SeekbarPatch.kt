@@ -11,6 +11,7 @@ val seekbarPatch = patch(
             "tapping the player seekbar to seek, " +
             "hiding the video player seekbar, " +
             "enabling seeking in live streams, " +
+            "moving the seekbar progress continuously, " +
             "and expanding the live stream DVR duration."
 ) {
     dependsOn(
@@ -19,6 +20,7 @@ val seekbarPatch = patch(
         enableTapToSeekPatch,
         hideSeekbarPatch,
 //        liveStreamDVRPatch,
-        seekbarThumbnailPreviewPatch
+        seekbarThumbnailPreviewPatch,
+        smoothSeekbarPatch
     )
 }

@@ -1,10 +1,15 @@
 package io.github.nexalloy.morphe.youtube.video.audio
 
+import io.github.nexalloy.SkipTest
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterImmediately
+import io.github.nexalloy.morphe.InstructionLocation.MatchFirst
 import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.fieldAccess
+import io.github.nexalloy.morphe.findFieldDirect
 import io.github.nexalloy.morphe.methodCall
 import io.github.nexalloy.morphe.opcode
+import io.github.nexalloy.morphe.shared.misc.audio.tracks.VideoFormatsMaxFrameRateFlagFingerprint
 import io.github.nexalloy.morphe.string
 
 
@@ -22,3 +27,31 @@ internal object AudioTrackSessionIdFingerprint : Fingerprint(
         opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately())
     )
 )
+
+/**
+ * YT 20.51 - 21.44
+ * Getter of the frame rate the decoder operating rate is set for, in the class the method of
+ * [VideoFormatsMaxFrameRateFlagFingerprint] creates. It returns 0 when the flag is off.
+ * The first instruction match reads the flag.
+ */
+@SkipTest
+internal object VideoFormatsMaxFrameRateGetterFingerprint : Fingerprint(
+    definingClass = { VideoFormatsMaxFrameRateFlagFingerprint().returnType!!.descriptor },
+    returnType = "F",
+    parameters = listOf(),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_BOOLEAN, definingClass = "this", location = MatchFirst()),
+        opcode(Opcode.IF_EQZ, location = MatchAfterImmediately()),
+        fieldAccess(
+            opcode = Opcode.IGET,
+            definingClass = "this",
+            type = "F",
+            location = MatchAfterImmediately()
+        )
+    )
+)
+
+@get:SkipTest
+internal val videoFormatsMaxFrameRateFlagField = findFieldDirect {
+    VideoFormatsMaxFrameRateGetterFingerprint.instructionMatches.first().instruction.fieldRef!!
+}
