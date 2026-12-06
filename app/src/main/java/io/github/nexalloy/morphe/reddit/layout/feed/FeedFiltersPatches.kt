@@ -5,6 +5,7 @@ import app.morphe.extension.reddit.patches.KeywordFiltersPatch
 import app.morphe.extension.reddit.patches.ShowFlairsInHomeFeedPatch
 import app.morphe.extension.reddit.settings.Settings
 import app.morphe.extension.shared.Logger
+import app.morphe.extension.shared.Utils
 import app.morphe.extension.reddit.patches.RuntimeLink
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.reddit.ad.ListingFingerprint
@@ -96,22 +97,20 @@ private object CommunityFilters {
         var shown = false
     }
 
+    private class Rules(val text: String, val patterns: List<Pattern>)
+
     /**
      * The most recently created feed posts, by link id.
      */
-    private val posts = object : LinkedHashMap<String, Post>(MAX_POSTS, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Post>): Boolean = size > MAX_POSTS
-    }
+    private val posts = Utils.createSizeRestrictedMap<String, Post>(MAX_POSTS, true)
 
     @Volatile
-    private var cachedRules: String? = null
-
-    @Volatile
-    private var cachedPatterns: List<Pattern> = emptyList()
+    private var cachedRules = Rules("", emptyList())
 
     private fun getPatterns(): List<Pattern> {
         val rules = Settings.COMMUNITY_FILTERS.get()
-        if (rules == cachedRules) return cachedPatterns
+        val cached = cachedRules
+        if (rules == cached.text) return cached.patterns
 
         val patterns = KeywordFiltersPatch.getRules(rules).mapNotNull { rule ->
             try {
@@ -122,8 +121,7 @@ private object CommunityFilters {
                 null
             }
         }
-        cachedRules = rules
-        cachedPatterns = patterns
+        cachedRules = Rules(rules, patterns)
         return patterns
     }
 

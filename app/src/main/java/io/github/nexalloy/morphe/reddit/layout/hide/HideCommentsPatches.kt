@@ -53,20 +53,30 @@ val RedditHideCommentFlairsAndBadges = patch(
 
 val RedditAutoModeratorComments = patch(
     name = "AutoModerator comments",
-    description = "Collapses or hides comments from u/AutoModerator."
+    description = "Collapses or hides comments from u/AutoModerator, other bot accounts and comments pinned by moderators."
 ) {
     dependsOn(SettingsHook)
     val comment = classLoader.loadClass("com.reddit.domain.model.Comment")
     val commentInterface = classLoader.loadClass("com.reddit.domain.model.IComment")
     val getAuthor = comment.getMethod("getAuthor")
+    val getAccountType = runCatching { comment.getMethod("getAccountType") }.getOrNull()
+    val accountTypeApp = runCatching {
+        classLoader.loadClass("com.reddit.domain.model.AccountType").getField("APP").get(null)
+    }.getOrNull()
+    val getStickied = runCatching { comment.getMethod("getStickied") }.getOrNull()
     val getDepth = commentInterface.getMethod("getDepth")
     val setCollapsed = resolveCommentCollapsedSetter()
     val constructor = CommentsResultConstructorFingerprint.constructor
     val commentsIndex = constructor.parameterTypes.indexOf(List::class.java)
     check(commentsIndex >= 0)
 
-    fun isAutoModerator(item: Any?): Boolean =
-        comment.isInstance(item) && "AutoModerator".equals(getAuthor.invoke(item) as? String, ignoreCase = true)
+    fun isTarget(item: Any?): Boolean {
+        if (!comment.isInstance(item)) return false
+        if ("AutoModerator".equals(getAuthor.invoke(item) as? String, ignoreCase = true)) return true
+        if (getAccountType != null && accountTypeApp != null && getAccountType.invoke(item) === accountTypeApp) return true
+        if (getStickied != null && getStickied.invoke(item) == true) return true
+        return false
+    }
 
     constructor.hookMethod {
         before {
@@ -75,7 +85,7 @@ val RedditAutoModeratorComments = patch(
                 AutoModeratorComments.SHOW -> Unit
                 AutoModeratorComments.COLLAPSE -> {
                     for (item in comments) {
-                        if (item != null && isAutoModerator(item)) setCollapsed(item, true)
+                        if (item != null && isTarget(item)) setCollapsed(item, true)
                     }
                 }
                 AutoModeratorComments.HIDE -> {
@@ -84,7 +94,7 @@ val RedditAutoModeratorComments = patch(
                         if (!commentInterface.isInstance(item)) return@filter true
                         val depth = getDepth.invoke(item) as Int
                         if (hiddenDepth?.let { depth > it } == true) return@filter false
-                        val hide = isAutoModerator(item)
+                        val hide = isTarget(item)
                         hiddenDepth = if (hide) depth else null
                         !hide
                     }

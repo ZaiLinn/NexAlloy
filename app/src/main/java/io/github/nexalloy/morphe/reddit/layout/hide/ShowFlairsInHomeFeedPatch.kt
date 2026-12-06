@@ -70,6 +70,7 @@ val RedditShowFlairsInHomeFeed = patch(
     val titleSection = FeedPostTitleSectionToStringFingerprint.declaredClass
     val (previewId, previewUniqueId, previewIdentifier, previewChildren, previewFlair) =
         ::homeFlairPreviewFields.fieldList.map { it.apply { isAccessible = true } }
+    val previewClassic = ::homeFlairPreviewClassicField.field.apply { isAccessible = true }
     val (sectionId, sectionChildren, sectionUniqueId, sectionIdentifier) =
         ::homeFlairSectionFields.fieldList.map { it.apply { isAccessible = true } }
     val (classicPostElement, classicFlair) =
@@ -96,6 +97,10 @@ val RedditShowFlairsInHomeFeed = patch(
     fun addFlair(post: Any, flair: PostFlair) = synchronized(post) {
         if (previewId.declaringClass.isInstance(post)) {
             if (previewFlair.get(post) != null) return@synchronized
+            val classic = previewClassic.get(post)
+            val classicFlairElement = classic?.let(classicFlair::get)
+            val classicFlairValues = classicFlairElement?.let(flairContents::get) as? Collection<*>
+            if (classicFlairValues?.isNotEmpty() == true) return@synchronized
             val element = createFlairElement(post, previewId, previewUniqueId, previewIdentifier, flair)
             val args = Array<Any?>(previewCopyTypes.size) { index ->
                 when {

@@ -1,13 +1,18 @@
 package io.github.nexalloy.morphe.reddit.interaction.media
 
+import android.app.Activity
+import android.os.Build
 import app.morphe.extension.reddit.patches.HideMediaViewerComponentsPatch
 import app.morphe.extension.reddit.patches.MediaViewerBlackBackgroundPatch
 import app.morphe.extension.reddit.patches.MediaViewerFadePatch
 import app.morphe.extension.reddit.patches.SwipeUpForCommentsPatch
+import app.morphe.extension.shared.Logger
 import de.robv.android.xposed.XC_MethodReplacement
 import io.github.nexalloy.HookDsl
 import io.github.nexalloy.IScopedHookCallback
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.morphe.reddit.misc.version.VersionCheck
+import io.github.nexalloy.morphe.reddit.misc.version.is_2026_40_0_or_greater
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
@@ -109,8 +114,10 @@ internal val MediaViewerBlackBackground = patch(
 
 internal val HideMediaViewerComponents = patch(
     name = "Hide media viewer components",
-    description = "Adds options to hide the conversation dock or the media viewer overlay.",
+    description = "Hides the conversation dock, controls, or status bar of the media viewer.",
 ) {
+    dependsOn(VersionCheck)
+
     val creator = CreateFullBleedChromeStateFingerprint.method
     val visible = ::mediaChromeVisibleField.field.apply { isAccessible = true }
     val dock = JoinConversationControlsFingerprint.method
@@ -150,4 +157,37 @@ internal val HideMediaViewerComponents = patch(
     HideMediaViewerComponentsPatch::class.java.getDeclaredMethod("isHideOverlayIncluded")
         .hookMethod(XC_MethodReplacement.returnConstant(true))
     setExtensionIsPatchIncluded(HideMediaViewerComponentsPatch::class.java)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && is_2026_40_0_or_greater) {
+        runCatching {
+            val resume = MediaViewerOnResumeFingerprint.method
+            val screen = ActiveMediaViewerChromeFingerprint.method
+            val chromeState = ::activeMediaViewerChromeState.method
+            val chromeStateKey = "nexalloyMediaViewerChromeState"
+
+            resume.hookMethod {
+                after {
+                    if (!it.hasThrowable()) {
+                        HideMediaViewerComponentsPatch.onMediaViewerResumed(it.thisObject as Activity)
+                    }
+                }
+            }
+            screen.hookMethod(scopedHook(chromeState) {
+                after {
+                    if (innerDepth == 0 && !it.hasThrowable()) {
+                        outerParam.setObjectExtra(chromeStateKey, it.result)
+                    }
+                }
+            })
+            screen.hookMethod {
+                after {
+                    if (it.hasThrowable()) return@after
+                    val state = it.getObjectExtra(chromeStateKey) ?: return@after
+                    HideMediaViewerComponentsPatch.onOverlayVisibilityChanged(visible.getBoolean(state))
+                }
+            }
+            HideMediaViewerComponentsPatch::class.java.getDeclaredMethod("isHideStatusBarIncluded")
+                .hookMethod(XC_MethodReplacement.returnConstant(true))
+        }.onFailure { Logger.printException({ "Media viewer status bar hooks failed" }, it) }
+    }
 }

@@ -1102,6 +1102,37 @@ internal object TrendingFeedUnitDismissedSectionFingerprint : Fingerprint(
     )
 )
 
+internal object PostPreviewFeedElementClassicPostFingerprint : Fingerprint(
+    classFingerprint = PostPreviewFeedElementToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Classic post element.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = { ClassicPostElementToStringFingerprint().declaredClass!!.descriptor }
+        )
+    )
+)
+
+/**
+ * Activity getter of the screen class that the sidebar screen extends.
+ */
+internal object ScreenGetActivityFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/navstack/",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Landroid/app/Activity;",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Landroid/app/Activity;->isDestroyed()Z"),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            type = "Lcom/bluelinelabs/conductor/ScreenController;"
+        )
+    )
+)
+
 internal val homeFlairPresentationConstructor = findMethodDirect {
     PostFlairsElementMapperFingerprint.instructionMatches[0].instruction.methodRef!!
 }
@@ -1118,6 +1149,10 @@ internal val homeFlairPreviewFields = findFieldListDirect {
     val fields = PostPreviewFeedElementConstructorFingerprint.instructionMatches
     listOf(fields[0], fields[1], fields[3], fields[6]).map { it.instruction.fieldRef!! } +
         PostPreviewFeedElementCopyFingerprint.instructionMatches.last().instruction.fieldRef!!
+}
+
+internal val homeFlairPreviewClassicField = findFieldDirect {
+    PostPreviewFeedElementClassicPostFingerprint.instructionMatches.first().instruction.fieldRef!!
 }
 
 internal val homeFlairSectionFields = findFieldListDirect {

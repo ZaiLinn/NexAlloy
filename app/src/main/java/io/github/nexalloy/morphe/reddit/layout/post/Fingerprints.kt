@@ -8,14 +8,19 @@
 package io.github.nexalloy.morphe.reddit.layout.post
 
 import io.github.nexalloy.AllowAbstract
+import io.github.nexalloy.morphe.AccessFlags
 import io.github.nexalloy.morphe.Fingerprint
-import io.github.nexalloy.morphe.StrictQuery
-import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterImmediately
+import io.github.nexalloy.morphe.InstructionLocation.MatchAfterWithin
+import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.StrictQuery
+import io.github.nexalloy.morphe.fieldAccess
+import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.literal
 import io.github.nexalloy.morphe.methodCall
+import io.github.nexalloy.morphe.newInstance
+import io.github.nexalloy.morphe.opcode
 import io.github.nexalloy.morphe.string
-import io.github.nexalloy.morphe.AccessFlags
 
 /**
  * Compose Arrangement.Horizontal interface method arrange(density, totalSize, sizes, layoutDirection, outPositions).
@@ -100,3 +105,57 @@ internal val composePostButtonsRow = findMethodDirect {
 internal val composePostCommentRow = findMethodDirect {
     PostActionBarRowFingerprint.instructionMatches[6].instruction.methodRef!!
 }
+
+/**
+ * Maps a post stats element for the user's own profile Posts tab.
+ */
+internal object PostStatsCellDataMapperFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/postinsights/feed/mapper/PostStatsCellDataMapper\$2;",
+    name = "invoke",
+    filters = listOf(
+        methodCall(opcode = Opcode.INVOKE_STATIC, returnType = "L"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately())
+    ),
+    custom = {
+        modifiers(
+            java.lang.reflect.Modifier.PUBLIC or java.lang.reflect.Modifier.FINAL,
+            org.luckypray.dexkit.query.enums.MatchType.Equals
+        )
+    }
+)
+
+internal val postStatsCellDataMapperCall = findMethodDirect {
+    PostStatsCellDataMapperFingerprint.instructionMatches[0].instruction.methodRef!!
+}
+
+/**
+ * Comment stats feed element toString method used to identify its obfuscated class.
+ */
+internal object CommentStatsElementToStringFingerprint : Fingerprint(
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+    filters = listOf(
+        string("CommentStatsElement(identifier=")
+    )
+)
+
+/**
+ * Builds comment stats feed elements for the user's own profile Comments tab.
+ */
+internal object SubmittedCommentsFeedCommentStatsFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/profile/submittedcommentsfeed/data/",
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT, type = "Ljava/lang/Integer;"),
+        opcode(Opcode.IF_EQZ, location = MatchAfterImmediately()),
+        methodCall(
+            definingClass = "Ljava/lang/Number;",
+            name = "intValue",
+            location = MatchAfterImmediately()
+        ),
+        newInstance(
+            type = { CommentStatsElementToStringFingerprint().declaredClass!!.descriptor },
+            location = MatchAfterWithin(10)
+        )
+    )
+)

@@ -100,6 +100,33 @@ val RedditCustomizePostLayout = patch(
 
     actionBar.hookMethod(scopedHook(*actionBarHooks.toTypedArray()))
     hookRedditFeatureFlag(ShowViewCountPatch::showViewCount)
+
+    // Hide view counts in profile Posts and Comments tabs.
+    val postStatsMapper = PostStatsCellDataMapperFingerprint.method
+    val postStatsCall = ::postStatsCellDataMapperCall.method
+    postStatsMapper.hookMethod(scopedHook(postStatsCall) {
+        after {
+            if (innerDepth == 0 && !it.hasThrowable()) {
+                it.result = ShowViewCountPatch.hidePostStats(it.result)
+            }
+        }
+    })
+    val commentStatsClass = CommentStatsElementToStringFingerprint.declaredClass
+    SubmittedCommentsFeedCommentStatsFingerprint.hookMethod {
+        after {
+            if (it.hasThrowable() || ShowViewCountPatch.hideCommentStats(1) != null) return@after
+            val result = it.result ?: return@after
+            when {
+                commentStatsClass.isInstance(result) -> it.result = null
+                result is List<*> && result.any { item -> commentStatsClass.isInstance(item) } -> {
+                    it.result = result.filterNot { item -> commentStatsClass.isInstance(item) }
+                }
+            }
+        }
+    }
+
+    hidePostHeaderElements()
+
     setExtensionIsPatchIncluded(ShowViewCountPatch::class.java)
     setExtensionIsPatchIncluded(FlipPostActionBarPatch::class.java)
 }

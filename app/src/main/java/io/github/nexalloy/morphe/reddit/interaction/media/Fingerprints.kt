@@ -57,6 +57,45 @@ internal object FullBleedChromeStateToStringFingerprint : Fingerprint(
     )
 )
 
+@RequireAppVersion(minVersion = "2026.40.0")
+@StrictQuery
+internal object MediaViewerOnResumeFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/fullbleedplayer/common/FbpActivity;",
+    name = "onResume",
+    returnType = "V",
+    parameters = emptyList()
+)
+
+/** The screen-level composable that reads the current post's controls. */
+@RequireAppVersion(minVersion = "2026.40.0")
+@StrictQuery
+internal object ActiveMediaViewerChromeFingerprint : Fingerprint(
+    name = "invoke",
+    returnType = "Ljava/lang/Object;",
+    filters = listOf(
+        methodCall(
+            returnType = { FullBleedChromeStateToStringFingerprint().declaredClass!!.descriptor },
+            opcodes = listOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE)
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
+        fieldAccess(
+            { FullBleedChromeStateToStringFingerprint.instructionMatches.last().instruction.fieldRef!! },
+            opcode = Opcode.IGET_BOOLEAN,
+            location = MatchAfterWithin(42)
+        ),
+        methodCall(
+            definingClass = "Lcom/reddit/fullbleedplayer/FbpVideoControls;",
+            name = "isSeekbarDocked",
+            location = MatchAfterWithin(49)
+        )
+    )
+)
+
+@get:RequireAppVersion(minVersion = "2026.40.0")
+internal val activeMediaViewerChromeState = findMethodDirect {
+    ActiveMediaViewerChromeFingerprint.instructionMatches.first().instruction.methodRef!!
+}
+
 /**
  * Creates the media viewer chrome state of a post, when it is shown in the media viewer.
  */

@@ -101,6 +101,7 @@ val RedditSettingsInSidebar = patch(
     val itemClick = ::drawerItemClick.method
     val screenField = ::drawerScreen.field.apply { isAccessible = true }
     val close = ::drawerClose.method.apply { isAccessible = true }
+    val getActivity = ScreenGetActivityFingerprint.method.apply { isAccessible = true }
 
     val settingsRow by lazy {
         val title = ResourceUtils.getStringIdentifier("morphe_settings_title")
@@ -115,8 +116,10 @@ val RedditSettingsInSidebar = patch(
     itemClick.hookMethod {
         before {
             if (it.args[0] == null || it.args[0] !== settingsRow) return@before
-            close.invoke(screenField.get(it.thisObject))
-            RedditActivityHook.openSettings()
+            val screen = screenField.get(it.thisObject)
+            val activity = screen?.let { s -> getActivity.invoke(s) as? android.app.Activity }
+            close.invoke(screen)
+            RedditActivityHook.openSettings(activity)
             it.result = null
         }
     }

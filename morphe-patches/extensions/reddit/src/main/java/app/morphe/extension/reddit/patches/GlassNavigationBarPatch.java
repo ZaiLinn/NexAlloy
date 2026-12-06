@@ -447,7 +447,7 @@ public final class GlassNavigationBarPatch {
         }
     }
 
-    private static boolean isGlassDark() {
+    static boolean isGlassDark() {
         return switch (Settings.GLASS_NAVIGATION_BAR_COLOR.get()) {
             case AUTO -> isDarkTheme;
             case LIGHT -> false;
