@@ -47,6 +47,8 @@
 
 ### YouTube
 
+The advanced quality menu uses the active player's menu for regular videos and Shorts. Filtering fully hidden Feed items also clears their reserved spacing.
+
 **Ads & privacy**
 - Remove ads (with AI channel filtering and reporting, AiSList)
 - SponsorBlock
@@ -143,7 +145,9 @@
 - Skip silence
 - Disable DRC audio
 - Force original audio
-- Crossfade between tracks
+- Crossfade between tracks, with optional fades on pause and resume and crossfade when seeking.
+- Smart loudness control adjusts the normalization target and caps gain for quiet tracks.
+- No automatic mix keeps the chosen song in the queue and moves suggestions to autoplay.
 - Disable audio ducking
 - Pause playback when muted
 - Loop playback
@@ -158,17 +162,20 @@
 **Downloads & features**
 - Download songs, albums, and playlists, with external downloader and export options
 - Play album songs
-- Audio/video switch
+- Audio/video switch with optional background search for matching versions and a Wi-Fi-only option.
+- Open Spotify, Apple Music, and Deezer track, album, and artist links in YouTube Music. Enable **Open other music player links**, then use **Share → Play on YouTube Music** or select the supported links in Android’s NexAlloy app settings.
 
 **Integrations**
 - SponsorBlock
 - Return YouTube Dislike
 
 **Lyrics**
-- Lyrics enhancements (Apple Music-style lyrics, offset adjustment)
+- Third-party lyrics with a live strip below the Now Playing title, word highlight modes, share cards, fullscreen covers, and offset adjustment.
+- Improved word timing and Japanese romaji alignment. The Gemini connection test uses the latest Flash alias.
 
 **Layout & hiding**
 - Apple Music-style artwork
+- Hide the **Ask for music** shelf.
 - Miniplayer: custom color, forced miniplayer, swipe to dismiss, previous/next buttons
 - Hide layout components
 - Hide music action buttons
@@ -375,7 +382,7 @@
 
 ## Source layout
 
-Application patches live under `app/src/main/java/io/github/nexalloy/`:
+Application patches live under `app/src/main/java/io/github/nexalloy/`. The upstream release reference for the Morphe source is [v2.5.0](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.5.0).
 
 - `morphe/`: YouTube (`youtube/`), YouTube Music (`music/`), Reddit (`reddit/`) and shared patch infrastructure.
 - `revanced/`: Facebook (`facebook/`), LinkedIn (`linkedin/`), X (`twitter/`), Tumblr (`tumblr/`), Twitch (`twitch/`), Pinterest (`pinterest/`), Gmail (`gmail/`), Pixiv (`pixiv/`), SCP Reader (`scpreader/`), Instagram (`meta/` + `instagram/`), Threads (`meta/` + `threads/`), IMDb (`imdb/`), Wikipedia (`wikipedia/`), Quora (`quora/`), Easy Sudoku (`sudoku/`) and Google Photos (`googlephotos/`).
