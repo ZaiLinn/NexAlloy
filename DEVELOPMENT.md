@@ -188,6 +188,31 @@ running the full suite, verify that nothing was silently skipped:
 python3 tools/check_test_skips.py
 ```
 
+### CI
+
+Host APKs are never in git: `app/binaries/.gitignore` drops `*.apk`, and the root
+`.gitignore` drops `*.apks`/`*.apkm`. The suite is therefore split into two tiers:
+
+- **APK-free** — tests that do not open a host archive. Runs on a stock GitHub runner.
+- **Fingerprint** — tests that open an APK from `app/binaries/`. Needs a runner where
+  that folder is populated.
+
+The split is derived from the test sources at configuration time: a file that mentions
+`FilePathArgumentsProvider`, `ApkContext` or a `binaries` path counts as APK-dependent,
+so a new fingerprint test joins the second tier without a build-file edit.
+
+```sh
+# APK-free tier
+./gradlew :app:testDebugUnitTest -Pnexalloy.skipApkTests=true
+
+# Fingerprint tier (requires app/binaries/)
+./gradlew :app:testDebugUnitTest
+```
+
+`.github/workflows/ci.yml` runs the APK-free tier on `ubuntu-latest`. Its fingerprint
+job is skipped unless a self-hosted runner is registered with the `nexalloy-binaries`
+label and the repository variable `NEXALLOY_SELF_HOSTED_RUNNER` is set to `true`.
+
 ## Startup cache and prefetch
 
 Debug resolves fingerprints on every process start and does not reuse persisted

@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A superseded push should stop the old revision instead of finishing it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit tests (no host APKs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      # The image ships an SDK, but compileSdk 37 is newer than what it carries.
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build tools
+        run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0"
+
+      # local.properties is gitignored, so the build takes the SDK path from the
+      # environment. setup-android already exports both; re-export them so a
+      # later step or a nested Gradle process cannot lose them.
+      - name: Point Gradle at the runner SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      # --no-daemon: the runner is single-use, so a warm daemon saves nothing and
+      # can linger after the step.
+      - name: Run APK-free unit tests
+        run: ./gradlew :app:testDebugUnitTest -Pnexalloy.skipApkTests=true --no-daemon --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore
+
+  fingerprint-tests:
+    # This tier opens host archives from app/binaries/, which are gitignored, so a
+    # stock runner cannot pass it. Register a self-hosted runner with the
+    # `nexalloy-binaries` label and a populated app/binaries/, then set the
+    # repository variable NEXALLOY_SELF_HOSTED_RUNNER=true. Until then this job is
+    # skipped rather than queued forever for a runner that does not exist.
+    if: vars.NEXALLOY_SELF_HOSTED_RUNNER == 'true'
+    name: Fingerprint tests (host APKs)
+    runs-on: [self-hosted, nexalloy-binaries]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build tools
+        run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Run fingerprint unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fingerprint-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+            app/build/reports/fingerprints/
+          if-no-files-found: ignore
