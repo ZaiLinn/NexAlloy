@@ -16,6 +16,7 @@ import java.lang.Enum.valueOf as javaEnumValueOf
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Member
+import java.lang.reflect.Modifier
 import java.util.ArrayDeque
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -299,4 +300,27 @@ fun Class<*>.enumValueOf(name: String): Enum<*>? {
     } catch (_: IllegalArgumentException) {
         null
     }
+}
+
+/**
+ * Returns the singleton instance of a Kotlin `object`, found by type rather than by field name.
+ *
+ * R8 renames the `INSTANCE` field on host classes, so `getField("INSTANCE")` throws
+ * `NoSuchFieldException` on a minified app even though the object is still there. The field's
+ * type keeps pointing at its own class, and a type reference survives renaming.
+ *
+ * Use this for host classes only: the class must come from the host class loader, and the
+ * returned instance is only valid for as long as that loader lives.
+ */
+fun Class<*>.singletonOf(): Any {
+    val candidates = declaredFields.filter { Modifier.isStatic(it.modifiers) && it.type == this }
+    val field = candidates.singleOrNull() ?: throw NoSuchFieldException(
+        if (candidates.isEmpty()) {
+            "No static field of type $name on $name"
+        } else {
+            "Ambiguous singleton on $name: ${candidates.joinToString { it.name }}"
+        },
+    )
+    return field.apply { isAccessible = true }.get(null)
+        ?: throw IllegalStateException("Singleton ${field.name} on $name is null")
 }

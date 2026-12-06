@@ -14,6 +14,7 @@ import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.reddit.misc.settings.SettingsHook
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.patch
+import io.github.nexalloy.singletonOf
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 
@@ -78,8 +79,7 @@ val RedditCommentEmojiReply = patch(
         .get(null)
     val hostEmptyCoroutineContext = classLoader
         .loadClass("kotlin.coroutines.EmptyCoroutineContext")
-        .getField("INSTANCE")
-        .get(null)
+        .singletonOf()
 
     fun adaptResult(raw: Any?): Any? {
         if (raw != null && successResultClass.isInstance(raw)) {

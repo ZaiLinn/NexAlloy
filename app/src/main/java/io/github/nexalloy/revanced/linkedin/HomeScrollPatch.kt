@@ -2,6 +2,7 @@ package io.github.nexalloy.revanced.linkedin
 
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
+import io.github.nexalloy.singletonOf
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -34,7 +35,7 @@ internal val LinkedInOptimizeHomeScrolling = patch(
         classLoader.loadClass("com.linkedin.sdui.DerivedStateFlowKt\$\$ExternalSyntheticLambda1"),
     )
     val dummyHandle = classLoader.loadClass("androidx.compose.foundation.lazy.layout.DummyHandle")
-        .getField("INSTANCE").get(null)
+        .singletonOf()
     val homeScopes = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
 
     schedule.hookMethod {

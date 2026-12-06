@@ -4,6 +4,7 @@ package io.github.nexalloy.revanced.wikipedia.prompts
 import app.morphe.extension.shared.Logger
 import io.github.nexalloy.patch
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.singletonOf
 import io.github.nexalloy.revanced.wikipedia.shared.setPrefsTrueAtStart
 
 /**
@@ -21,7 +22,7 @@ val HideFeaturePrompts = patch(
         "\"swipe to explore\" hint. The features stay where they are in the app.",
 ) {
     runCatching {
-        val unit = classLoader.loadClass("kotlin.Unit").getDeclaredField("INSTANCE").get(null)!!
+        val unit = classLoader.loadClass("kotlin.Unit").singletonOf()
         val invokeSuspend = classLoader.loadClass("org.wikipedia.activity.BaseActivity\$maybeShowAnnouncement\$2")
             .getDeclaredMethod("invokeSuspend", Any::class.java)
         invokeSuspend to unit

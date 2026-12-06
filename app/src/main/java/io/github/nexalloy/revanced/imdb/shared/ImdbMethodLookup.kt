@@ -5,6 +5,7 @@ import app.morphe.extension.shared.Logger
 import de.robv.android.xposed.XC_MethodReplacement
 import io.github.nexalloy.PatchExecutor
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.singletonOf
 import java.lang.reflect.Method
 
 /** The IMDb version the JoFSlash patches were verified against. */
@@ -64,7 +65,7 @@ internal fun Method.hookReturnEarly() {
  */
 internal fun Method.hookReturnUnit(classLoader: ClassLoader) {
     val unit = runCatching {
-        classLoader.loadClass("kotlin.Unit").getDeclaredField("INSTANCE").get(null)
+        classLoader.loadClass("kotlin.Unit").singletonOf()
     }.getOrElse {
         Logger.printInfo({ "IMDb: kotlin.Unit not found, suspend Unit hook skipped" }, it as? Exception)
         return
