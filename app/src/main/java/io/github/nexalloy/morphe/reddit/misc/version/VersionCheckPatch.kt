@@ -24,6 +24,9 @@ var is_2026_30_0_or_greater: Boolean by Delegates.notNull()
 var is_2026_33_0_or_greater: Boolean by Delegates.notNull()
     private set
 
+var is_2026_40_0_or_greater: Boolean by Delegates.notNull()
+    private set
+
 var is_2026_46_0_or_greater: Boolean by Delegates.notNull()
     private set
 
@@ -45,6 +48,7 @@ val VersionCheck = patch {
     is_2026_25_0_or_greater = isEqualsOrGreaterThan("2026.25.0")
     is_2026_30_0_or_greater = isEqualsOrGreaterThan("2026.30.0")
     is_2026_33_0_or_greater = isEqualsOrGreaterThan("2026.33.0")
+    is_2026_40_0_or_greater = isEqualsOrGreaterThan("2026.40.0")
     is_2026_46_0_or_greater = isEqualsOrGreaterThan("2026.46.0")
 
 }

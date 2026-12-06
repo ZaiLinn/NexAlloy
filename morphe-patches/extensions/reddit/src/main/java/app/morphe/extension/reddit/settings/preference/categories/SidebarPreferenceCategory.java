@@ -12,6 +12,7 @@ import static app.morphe.extension.shared.StringRef.str;
 import android.content.Context;
 import android.preference.PreferenceScreen;
 
+import app.morphe.extension.reddit.patches.CustomFeedsSidebarRowPatch;
 import app.morphe.extension.reddit.patches.HidePremiumUpsellsPatch;
 import app.morphe.extension.reddit.patches.HideSidebarComponentsPatch;
 import app.morphe.extension.reddit.patches.SettingsInSidebarPatch;
@@ -29,6 +30,7 @@ public class SidebarPreferenceCategory extends ConditionalPreferenceCategory {
     @Override
     public boolean getSettingsStatus() {
         return SettingsInSidebarPatch.isPatchIncluded() ||
+                CustomFeedsSidebarRowPatch.isPatchIncluded() ||
                 HideSidebarComponentsPatch.isPatchIncluded() ||
                 HidePremiumUpsellsPatch.isPatchIncluded();
     }
@@ -39,6 +41,13 @@ public class SidebarPreferenceCategory extends ConditionalPreferenceCategory {
             addPreference(new BooleanSettingPreference(
                     context,
                     Settings.SETTINGS_IN_SIDEBAR
+            ));
+        }
+
+        if (CustomFeedsSidebarRowPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.CUSTOM_FEEDS_SIDEBAR_ROW
             ));
         }
 

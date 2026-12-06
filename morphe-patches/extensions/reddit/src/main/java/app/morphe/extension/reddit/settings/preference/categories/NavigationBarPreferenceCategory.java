@@ -15,6 +15,9 @@ import android.preference.PreferenceScreen;
 import app.morphe.extension.reddit.patches.DisableBottomBarAutoHidePatch;
 import app.morphe.extension.reddit.patches.GlassNavigationBarPatch;
 import app.morphe.extension.reddit.patches.HideNavigationButtonsPatch;
+import app.morphe.extension.reddit.patches.HighContrastNavigationButtonsPatch;
+import app.morphe.extension.reddit.patches.SubredditCreateButtonPatch;
+import app.morphe.extension.reddit.patches.SwipeBottomBarPatch;
 import app.morphe.extension.reddit.settings.Settings;
 import app.morphe.extension.reddit.settings.preference.BooleanSettingPreference;
 import app.morphe.extension.reddit.settings.preference.SeekBarSettingPreference;
@@ -31,6 +34,9 @@ public class NavigationBarPreferenceCategory extends ConditionalPreferenceCatego
     @Override
     public boolean getSettingsStatus() {
         return DisableBottomBarAutoHidePatch.isPatchIncluded() ||
+                SwipeBottomBarPatch.isPatchIncluded() ||
+                HighContrastNavigationButtonsPatch.isPatchIncluded() ||
+                SubredditCreateButtonPatch.isPatchIncluded() ||
                 GlassNavigationBarPatch.isPatchIncluded() ||
                 HideNavigationButtonsPatch.isPatchIncluded();
     }
@@ -41,6 +47,20 @@ public class NavigationBarPreferenceCategory extends ConditionalPreferenceCatego
             addPreference(new BooleanSettingPreference(
                     context,
                     Settings.DISABLE_BOTTOM_BAR_AUTO_HIDE
+            ));
+        }
+
+        if (SwipeBottomBarPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.SWIPE_BOTTOM_BAR
+            ));
+        }
+
+        if (HighContrastNavigationButtonsPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIGH_CONTRAST_NAVIGATION_BUTTONS
             ));
         }
 
@@ -100,6 +120,12 @@ public class NavigationBarPreferenceCategory extends ConditionalPreferenceCatego
                     context,
                     Settings.HIDE_CREATE_BUTTON
             ));
+            if (SubredditCreateButtonPatch.isPatchIncluded()) {
+                addPreference(new BooleanSettingPreference(
+                        context,
+                        Settings.SUBREDDIT_CREATE_BUTTON
+                ));
+            }
             addPreference(new BooleanSettingPreference(
                     context,
                     Settings.HIDE_DISCOVER_BUTTON

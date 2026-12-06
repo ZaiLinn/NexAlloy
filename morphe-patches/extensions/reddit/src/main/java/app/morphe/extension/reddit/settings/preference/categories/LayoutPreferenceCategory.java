@@ -10,21 +10,26 @@ package app.morphe.extension.reddit.settings.preference.categories;
 import static app.morphe.extension.shared.StringRef.str;
 
 import android.content.Context;
+import android.os.Build;
 import android.preference.PreferenceScreen;
 
 import app.morphe.extension.reddit.patches.AlwaysShowHidePatch;
 import app.morphe.extension.reddit.patches.AutoModeratorCommentsPatch;
 import app.morphe.extension.reddit.patches.CollapseAllCommentsPatch;
 import app.morphe.extension.reddit.patches.ColorizeCommentIndentLinesPatch;
+import app.morphe.extension.reddit.patches.CommentEmojiReplyPatch;
 import app.morphe.extension.reddit.patches.CopyTextPatch;
 import app.morphe.extension.reddit.patches.CustomFontPatch;
+import app.morphe.extension.reddit.patches.DefaultVideoQualityPatch;
 import app.morphe.extension.reddit.patches.DisableHomeFeedAutoRefreshPatch;
 import app.morphe.extension.reddit.patches.DisableModernHomePatch;
 import app.morphe.extension.reddit.patches.DisablePostDetailSwipePatch;
 import app.morphe.extension.reddit.patches.DisableRefreshOnBackPatch;
 import app.morphe.extension.reddit.patches.DisableScreenshotPopupPatch;
+import app.morphe.extension.reddit.patches.DoubleTapUpvotePatch;
 import app.morphe.extension.reddit.patches.FeedAutoScrollPatch;
 import app.morphe.extension.reddit.patches.FeedMediaMaxHeightPatch;
+import app.morphe.extension.reddit.patches.FinerTextSizePatch;
 import app.morphe.extension.reddit.patches.FlipPostActionBarPatch;
 import app.morphe.extension.reddit.patches.ForceSystemFontPatch;
 import app.morphe.extension.reddit.patches.FullScreenReplyPatch;
@@ -39,16 +44,20 @@ import app.morphe.extension.reddit.patches.HideHomeTabsPatch;
 import app.morphe.extension.reddit.patches.HideInteractivePostsPatch;
 import app.morphe.extension.reddit.patches.HideMediaViewerComponentsPatch;
 import app.morphe.extension.reddit.patches.HidePeopleAlsoSearchForSectionPatch;
+import app.morphe.extension.reddit.patches.HidePostHeaderElementsPatch;
 import app.morphe.extension.reddit.patches.HideRedditSearchPatch;
 import app.morphe.extension.reddit.patches.HideRelatedPostsSectionPatch;
+import app.morphe.extension.reddit.patches.HideSuspensionBannerPatch;
 import app.morphe.extension.reddit.patches.HideTrendingShelvesPatch;
 import app.morphe.extension.reddit.patches.HideVideosForYouShelfPatch;
 import app.morphe.extension.reddit.patches.HighQualityAvatarsPatch;
 import app.morphe.extension.reddit.patches.HomeFeedTabsPatch;
+import app.morphe.extension.reddit.patches.ImmersiveModePatch;
 import app.morphe.extension.reddit.patches.KeepFeedPositionPatch;
 import app.morphe.extension.reddit.patches.KeepMediaViewerInSubredditPatch;
 import app.morphe.extension.reddit.patches.MediaViewerBlackBackgroundPatch;
 import app.morphe.extension.reddit.patches.MediaViewerFadePatch;
+import app.morphe.extension.reddit.patches.PermanentNsfwPatch;
 import app.morphe.extension.reddit.patches.PostSidePanelPatch;
 import app.morphe.extension.reddit.patches.RememberCollapsedCommentsPatch;
 import app.morphe.extension.reddit.patches.RemoveSubRedditDialogPatch;
@@ -56,8 +65,12 @@ import app.morphe.extension.reddit.patches.SearchHiddenProfilesPatch;
 import app.morphe.extension.reddit.patches.SeeThroughStatusBarPatch;
 import app.morphe.extension.reddit.patches.ShowFlairsInHomeFeedPatch;
 import app.morphe.extension.reddit.patches.ShowViewCountPatch;
+import app.morphe.extension.reddit.patches.SkipMaturePostDialogPatch;
 import app.morphe.extension.reddit.patches.SwipeUpForCommentsPatch;
 import app.morphe.extension.reddit.patches.TabletGridFeedPatch;
+import app.morphe.extension.reddit.patches.ThemePatch;
+import app.morphe.extension.reddit.patches.ThemePatch.ThemeBackground;
+import app.morphe.extension.reddit.patches.VideoPipPatch;
 import app.morphe.extension.reddit.patches.VideoPlaybackSpeedPatch;
 import app.morphe.extension.reddit.settings.Settings;
 import app.morphe.extension.reddit.settings.preference.BooleanSettingPreference;
@@ -66,7 +79,15 @@ import app.morphe.extension.reddit.settings.preference.CustomFontTogglePreferenc
 import app.morphe.extension.reddit.settings.preference.ForceSystemFontPreference;
 import app.morphe.extension.reddit.settings.preference.NumberSettingPreference;
 import app.morphe.extension.reddit.settings.preference.PostSidePanelWidthPreference;
+import app.morphe.extension.reddit.settings.preference.ThemeAccentPreference;
+import app.morphe.extension.reddit.settings.preference.ThemePresetPreference;
+import app.morphe.extension.reddit.settings.preference.ThemeWallpaperPreference;
+import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.settings.EnumSetting;
+import app.morphe.extension.shared.settings.IntegerSetting;
+import app.morphe.extension.shared.settings.StringSetting;
+import app.morphe.extension.shared.settings.preference.ColorPickerPreference;
 import app.morphe.extension.shared.settings.preference.CustomDialogListPreference;
 
 @SuppressWarnings("deprecation")
@@ -113,6 +134,7 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
                 HighQualityAvatarsPatch.isPatchIncluded() ||
                 SeeThroughStatusBarPatch.isPatchIncluded() ||
                 ShowViewCountPatch.isPatchIncluded() ||
+                HidePostHeaderElementsPatch.isPatchIncluded() ||
                 FlipPostActionBarPatch.isPatchIncluded() ||
                 FullScreenReplyPatch.isPatchIncluded() ||
                 AutoModeratorCommentsPatch.isPatchIncluded() ||
@@ -123,7 +145,17 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
                 TabletGridFeedPatch.isPatchIncluded() ||
                 FeedAutoScrollPatch.isPatchIncluded() ||
                 PostSidePanelPatch.isPatchIncluded() ||
-                VideoPlaybackSpeedPatch.isPatchIncluded();
+                VideoPlaybackSpeedPatch.isPatchIncluded() ||
+                HideSuspensionBannerPatch.isPatchIncluded() ||
+                PermanentNsfwPatch.isPatchIncluded() ||
+                SkipMaturePostDialogPatch.isPatchIncluded() ||
+                ThemePatch.isPatchIncluded() ||
+                FinerTextSizePatch.isPatchIncluded() ||
+                ImmersiveModePatch.isPatchIncluded() ||
+                DoubleTapUpvotePatch.isPatchIncluded() ||
+                CommentEmojiReplyPatch.isPatchIncluded() ||
+                DefaultVideoQualityPatch.isPatchIncluded() ||
+                VideoPipPatch.isPatchIncluded();
     }
 
     @Override
@@ -324,6 +356,29 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
             ));
         }
 
+        if (HidePostHeaderElementsPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_FEED_POST_USERNAME
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_FEED_POST_USER_AVATAR
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_FEED_POST_SUBREDDIT_ICON
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_FEED_POST_MOD_BADGE
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_FEED_POST_HEADER
+            ));
+        }
+
         if (FullWidthFeedMediaPatch.isPatchIncluded()) {
             addPreference(new BooleanSettingPreference(
                     context,
@@ -369,6 +424,12 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
                 addPreference(new BooleanSettingPreference(
                         context,
                         Settings.HIDE_MEDIA_VIEWER_OVERLAY
+                ));
+            }
+            if (HideMediaViewerComponentsPatch.isHideStatusBarIncluded()) {
+                addPreference(new BooleanSettingPreference(
+                        context,
+                        Settings.HIDE_MEDIA_VIEWER_STATUS_BAR
                 ));
             }
         }
@@ -512,5 +573,120 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
                     Settings.SHOW_FLAIRS_IN_HOME_FEED
             ));
         }
+
+        if (ThemePatch.isPatchIncluded()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                addPreference(new ThemeWallpaperPreference(context));
+                addPreference(new CustomDialogListPreference(
+                        context,
+                        Settings.THEME_MATERIAL_YOU_STRENGTH
+                ));
+            }
+            addThemePresetPreferences(context, Settings.THEME_DARK, Settings.THEME_DARK_COLOR, true);
+            addThemePresetPreferences(context,
+                    Settings.THEME_DARK_SECONDARY, Settings.THEME_DARK_SECONDARY_COLOR, true);
+            addThemePresetPreferences(context, Settings.THEME_LIGHT, Settings.THEME_LIGHT_COLOR, false);
+            addThemePresetPreferences(context,
+                    Settings.THEME_LIGHT_SECONDARY, Settings.THEME_LIGHT_SECONDARY_COLOR, false);
+            if (ThemePatch.isAccentSupported()) {
+                addPreference(new ThemeAccentPreference(context));
+                addPreference(new ColorPickerPreference(
+                        context,
+                        Settings.THEME_ACCENT_COLOR
+                ));
+            }
+        }
+
+        if (FinerTextSizePatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.FINER_TEXT_SIZE
+            ));
+        }
+
+        if (ImmersiveModePatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.IMMERSIVE_MODE
+            ));
+        }
+
+        if (HideSuspensionBannerPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.HIDE_SUSPENSION_BANNER
+            ));
+        }
+
+        if (PermanentNsfwPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.PERMANENTLY_DISABLE_NSFW
+            ));
+        }
+
+        if (SkipMaturePostDialogPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.REMOVE_MATURE_POST_DIALOG
+            ));
+        }
+
+        if (DefaultVideoQualityPatch.isPatchIncluded()) {
+            addPreference(createVideoQualityPreference(
+                    context,
+                    Settings.VIDEO_QUALITY_DEFAULT_WIFI
+            ));
+            addPreference(createVideoQualityPreference(
+                    context,
+                    Settings.VIDEO_QUALITY_DEFAULT_MOBILE
+            ));
+        }
+
+        if (VideoPipPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.VIDEO_PIP
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.VIDEO_BACKGROUND_PLAYBACK
+            ));
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.VIDEO_PIP_SKIP_NSFW
+            ));
+        }
+
+        if (DoubleTapUpvotePatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.DOUBLE_TAP_UPVOTE
+            ));
+        }
+
+        if (CommentEmojiReplyPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.COMMENT_EMOJI_REPLY
+            ));
+        }
+    }
+
+    private void addThemePresetPreferences(Context context,
+                                           EnumSetting<ThemeBackground> setting,
+                                           StringSetting customColorSetting,
+                                           boolean dark) {
+        addPreference(new ThemePresetPreference(context, setting, customColorSetting, dark));
+        addPreference(new ColorPickerPreference(context, customColorSetting));
+    }
+
+    private static CustomDialogListPreference createVideoQualityPreference(Context context, IntegerSetting setting) {
+        CustomDialogListPreference preference = new CustomDialogListPreference(context);
+        preference.setKey(setting.key);
+        preference.setTitle(str(setting.key + "_title"));
+        preference.setEntries(ResourceUtils.getStringArray("morphe_video_quality_default_entries"));
+        preference.setEntryValues(ResourceUtils.getStringArray("morphe_video_quality_default_entry_values"));
+        return preference;
     }
 }

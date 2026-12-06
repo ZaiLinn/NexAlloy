@@ -7,17 +7,56 @@
 
 package app.morphe.extension.reddit.patches;
 
-import app.morphe.extension.reddit.settings.Settings;
+import android.net.Uri;
+
+import androidx.annotation.Nullable;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.reddit.settings.Settings;
+import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.settings.Setting;
+
 @SuppressWarnings("unused")
 public final class SanitizeSharingLinksPatch {
+
+    public enum ShareLinkDomain {
+        REDDIT(null),
+        VXREDDIT("vxreddit.com"),
+        REDDITEZ("redditez.com"),
+        CUSTOM(null);
+
+        @Nullable
+        final String domain;
+
+        ShareLinkDomain(@Nullable String domain) {
+            this.domain = domain;
+        }
+    }
+
+    public static final class CustomShareLinkDomainAvailability implements Setting.Availability {
+        @Override
+        public boolean isAvailable() {
+            return Settings.SHARE_LINK_DOMAIN.get() == ShareLinkDomain.CUSTOM;
+        }
+
+        @Override
+        public List<Setting<?>> getParentSettings() {
+            return List.of(Settings.SHARE_LINK_DOMAIN);
+        }
+    }
+
+    /**
+     * Lowercase domain with at least two labels, such as "example.com".
+     */
+    private static final Pattern DOMAIN_PATTERN = Pattern.compile(
+            "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+");
 
     /**
      * Tracking query parameters removed from Reddit links by {@link #cleanShareText(String)}.
@@ -49,6 +88,37 @@ public final class SanitizeSharingLinksPatch {
 
     /**
      * Injection point.
+     *
+     * @return The link with its Reddit host replaced by the selected share link domain.
+     */
+    public static String changeShareDomain(String url) {
+        return changeShareDomain(url, getShareDomain());
+    }
+
+    private static String changeShareDomain(String url, @Nullable String domain) {
+        try {
+            if (domain == null) {
+                return url;
+            }
+
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+            if (host != null && isRedditHost(host.toLowerCase(Locale.ROOT))) {
+                List<String> path = uri.getPathSegments();
+                if (path.size() >= 4 && "r".equals(path.get(0)) && "s".equals(path.get(2))) {
+                    return url; // The redirect belongs to Reddit and cannot be mirrored.
+                }
+                return uri.buildUpon().authority(domain).build().toString();
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "changeShareDomain failure", ex);
+        }
+
+        return url;
+    }
+
+    /**
+     * Injection point.
      */
     public static boolean stripQueryParameters() {
         return Settings.SANITIZE_SHARING_LINKS.get();
@@ -59,22 +129,60 @@ public final class SanitizeSharingLinksPatch {
      * Short links (/r/subreddit/s/id) redirect to the full link with a unique share_id.
      */
     public static boolean disableShortLinks() {
-        return Settings.SANITIZE_SHARING_LINKS.get();
+        return Settings.SANITIZE_SHARING_LINKS.get() || getShareDomain() != null;
+    }
+
+    /**
+     * @return The domain shared links use, or null to keep the Reddit domain.
+     */
+    @Nullable
+    private static String getShareDomain() {
+        ShareLinkDomain selected = Settings.SHARE_LINK_DOMAIN.get();
+        if (selected == ShareLinkDomain.CUSTOM) {
+            return parseCustomDomain(Settings.SHARE_LINK_CUSTOM_DOMAIN.get());
+        }
+        return selected.domain;
+    }
+
+    /**
+     * @param text A domain such as "example.com". A scheme and a path are allowed and ignored.
+     * @return The lowercase domain, or null if the text is not a domain or is a Reddit domain.
+     */
+    @Nullable
+    private static String parseCustomDomain(String text) {
+        String value = text.trim();
+        if (!value.contains("://")) {
+            value = "https://" + value;
+        }
+
+        String host = Uri.parse(value).getHost();
+        if (host != null) {
+            host = host.toLowerCase(Locale.ROOT);
+            if (DOMAIN_PATTERN.matcher(host).matches() && !isRedditHost(host)) {
+                return host;
+            }
+        }
+
+        Logger.printDebug(() -> "Ignoring invalid custom share link domain: " + text);
+        return null;
+    }
+
+    private static boolean isRedditHost(String host) {
+        return "reddit.com".equals(host) || host.endsWith(".reddit.com");
     }
 
     /**
      * Injection point.
      * Fallback for share paths that bypass the link formatter (clipboard, ACTION_SEND
-     * extras): cleans the Reddit links inside {@code text} by removing their tracking
-     * query parameters. Only Reddit links are rewritten, and only the parameters of
-     * {@link #REMOVED_QUERY_KEYS} (plus any {@code utm_} parameter) are removed; the rest
-     * of the text is left byte-identical. Short links (/s/) are not touched here.
+     * extras): applies the selected domain and removes known tracking query parameters
+     * from Reddit links inside {@code text}.
      *
-     * @return The cleaned text, or the exact object passed in when the setting is off,
-     *         when the text holds no link, or when nothing was removed.
+     * @return The updated text, or the original object if no link was changed.
      */
     public static String cleanShareText(String text) {
-        if (text == null || !Settings.SANITIZE_SHARING_LINKS.get()) {
+        boolean stripQuery = stripQueryParameters();
+        String domain = getShareDomain();
+        if (text == null || (!stripQuery && domain == null)) {
             return text;
         }
 
@@ -87,8 +195,11 @@ public final class SanitizeSharingLinksPatch {
                     && TRAILING_PUNCTUATION.indexOf(text.charAt(linkEnd - 1)) >= 0) {
                 linkEnd--;
             }
-            String cleanedLink = cleanRedditUrl(text.substring(matcher.start(), linkEnd));
-            if (cleanedLink == null) {
+            String originalLink = text.substring(matcher.start(), linkEnd);
+            String withoutTracking = stripQuery ? cleanRedditUrl(originalLink) : null;
+            String cleanedLink = changeShareDomain(
+                    withoutTracking == null ? originalLink : withoutTracking, domain);
+            if (cleanedLink.equals(originalLink)) {
                 continue;
             }
 

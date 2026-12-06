@@ -28,6 +28,12 @@ val RedditDownloadLocation = patch(
     val authorField = ::downloadModelAuthor.field.apply { isAccessible = true }
 
     val linkClass = linkConstructor.declaringClass
+    val getId = linkClass.getMethod("getId")
+    val getUrl = linkClass.getMethod("getUrl")
+    val getPreview = linkClass.getMethod("getPreview")
+    val getPreviewImages = runCatching { getPreview.returnType.getMethod("getImages") }.getOrNull()
+    val getGallery = runCatching { linkClass.getMethod("getGallery") }.getOrNull()
+    val getGalleryItems = getGallery?.returnType?.let { runCatching { it.getMethod("getItems") }.getOrNull() }
     val getMedia = linkClass.getMethod("getMedia")
     val getSubreddit = linkClass.getMethod("getSubreddit")
     val getAuthor = linkClass.getMethod("getAuthor")
@@ -49,9 +55,58 @@ val RedditDownloadLocation = patch(
         after {
             if (it.hasThrowable() || !hasDownloadOptions()) return@after
             val link = it.thisObject
+            val postId = getId.invoke(link) as? String
+            if (!postId.isNullOrEmpty()) {
+                DownloadLocationPatch.recordImage(getUrl.invoke(link) as? String, postId, 0)
+                val preview = getPreview.invoke(link)
+                val images = if (preview != null && getPreviewImages != null) {
+                    getPreviewImages.invoke(preview) as? List<*>
+                } else {
+                    null
+                }
+                if (images != null) {
+                    for (image in images) {
+                        val source = image?.let { img ->
+                            runCatching { img.javaClass.getMethod("getSource").invoke(img) }.getOrNull()
+                        }
+                        val sourceUrl = source?.let { res ->
+                            runCatching { res.javaClass.getMethod("getUrl").invoke(res) as? String }.getOrNull()
+                        }
+                        if (sourceUrl != null) {
+                            DownloadLocationPatch.recordImage(sourceUrl, postId, 0)
+                        }
+                    }
+                }
+                val gallery = getGallery?.invoke(link)
+                val items = if (gallery != null && getGalleryItems != null) {
+                    getGalleryItems.invoke(gallery) as? List<*>
+                } else {
+                    null
+                }
+                if (items != null) {
+                    val galleryUrls = ArrayList<String>(items.size)
+                    for (item in items) {
+                        val itemUrl = item?.let { entry ->
+                            runCatching { entry.javaClass.getMethod("getUrl").invoke(entry) as? String }.getOrNull()
+                        }?.trim()
+                        if (!itemUrl.isNullOrEmpty()) {
+                            galleryUrls.add(itemUrl)
+                        }
+                    }
+                    val galleryCount = galleryUrls.size
+                    for (i in 0 until galleryCount) {
+                        DownloadLocationPatch.recordImage(
+                            galleryUrls[i],
+                            postId,
+                            if (galleryCount > 1) i + 1 else 0,
+                        )
+                    }
+                }
+            }
             val media = getMedia.invoke(link)
             val video = media?.let { value -> getVideo.invoke(value) }
             DownloadLocationPatch.recordVideoPost(
+                postId,
                 video?.let { value -> getDownloadUrl.invoke(value) as? String },
                 getSubreddit.invoke(link) as? String,
                 getAuthor.invoke(link) as? String,
