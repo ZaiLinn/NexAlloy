@@ -169,8 +169,8 @@ private object PixivHistoryRecorder {
     private val imageUrlRegex = Regex("""(?:square|medium|large|url)=(https?://[^,)\]\s"]+)""")
 
     /** The detail bottom bar also binds novels, so they have to be told apart from illusts here. */
-    private fun isNovel(work: Any, thumb: String?): Boolean =
-        thumb?.contains("/novel-cover") == true ||
+    private fun isNovel(work: Any, text: String, thumb: String?): Boolean =
+        text.startsWith("PixivNovel(") || thumb?.contains("/novel-cover") == true ||
             work.javaClass.simpleName.contains("Novel", ignoreCase = true)
 
     fun recordWork(context: Context?, work: Any?) {
@@ -182,7 +182,7 @@ private object PixivHistoryRecorder {
             val text = runCatching { work.toString() }.getOrNull().orEmpty()
             val author = userNameRegex.find(text)?.groupValues?.get(1)
             val thumb = imageUrlRegex.find(text)?.groupValues?.get(1)
-            val kind = if (isNovel(work, thumb)) HISTORY_KIND_NOVEL else HISTORY_KIND_ILLUST
+            val kind = if (isNovel(work, text, thumb)) HISTORY_KIND_NOVEL else HISTORY_KIND_ILLUST
             PixivHistoryStore.record(context, id, kind, title, author, thumb)
         }
     }

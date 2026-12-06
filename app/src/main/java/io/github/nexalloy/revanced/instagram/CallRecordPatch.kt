@@ -1,13 +1,19 @@
 // Adapted from SysAdminDoc/HushGram (GPL-3.0): patches/instagram/direct/calls/CallRecorderPatch.kt
 // (record-calls bytecode patch) — translated to runtime hooks: instead of injecting the
 // extension into constructor returns and rewriting the sink's superclass, the constructors
-// of the engine's AudioApi proxy and CallModel are hooked after they run, and the sink
-// subclass extends the host's AudioSourceSink through the module's compileOnly stub.
+// of the engine's AudioApi proxy and CallModel are hooked after they run. The sink
+// bridge resolves AudioSourceSink through the host class loader.
 package io.github.nexalloy.revanced.instagram
 
+import dalvik.system.PathClassLoader
 import app.morphe.extension.shared.Logger
+import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.modulePath
 import io.github.nexalloy.patch
+import java.lang.reflect.Constructor
+import java.lang.reflect.Method
+import java.util.function.Consumer
 
 /** Instagram release the rsys call-engine bindings were verified against. */
 internal const val CALL_RECORD_SUPPORTED_INSTAGRAM_VERSION = "457.0.0.55.73"
@@ -20,6 +26,7 @@ private const val CALL_MODEL = "com.facebook.rsys.call.gen.CallModel"
 
 /** What the engine hands a person's decoded sound to. */
 private const val AUDIO_SOURCE_SINK = "com.facebook.rsys.audio.gen.AudioSourceSink"
+private const val AUDIO_SINK_BRIDGE = "io.github.nexalloy.revanced.instagram.CallRecordAudioSink"
 
 /**
  * Adds a record button to the Instagram call screen that saves both sides of the call as
@@ -60,35 +67,11 @@ val InstagramCallRecorder = patch(
             return@patch
         }
 
-    // Fail closed before hooking anything: the host's sink class must be exactly what the
-    // compileOnly stub promises, or the engine would refuse the recording's sinks at
-    // runtime (and the sink overrides would no longer match).
-    val bindingsReady = runCatching {
-        val sinkClass = Class.forName(AUDIO_SOURCE_SINK, false, classLoader)
-        // The host sink initializes a native converter in its static initializer.
-        // Inspect the subclass without constructing it before rsys starts.
-        val sinkImplementation = CallRecordAudioSink::class.java.asSubclass(sinkClass)
-        val sinkShape = SINK_ENGINE_METHODS.all { name ->
-            val callback = sinkClass.declaredMethods.singleOrNull { it.name == name }
-                ?: return@all false
-            sinkImplementation.getDeclaredMethod(name, *callback.parameterTypes).returnType == callback.returnType
-        }
-        val apiHasSinkMethods = audioApiClass.methods.any {
-            it.name == "addSink" && it.parameterCount == 3 &&
-                it.parameterTypes[0] == String::class.java &&
-                it.parameterTypes[1] == Int::class.javaPrimitiveType &&
-                it.parameterTypes[2] == sinkClass
-        }
-        sinkShape && apiHasSinkMethods
+    val sinkBindings = runCatching {
+        CallRecordSinkBindings.resolve(classLoader, audioApiClass)
     }.getOrElse {
+        XposedBridge.log("NexAlloy Instagram: recording sink binding failed: ${it.stackTraceToString()}")
         Logger.printException({ "Record calls: sink binding check failed, installing nothing" }, it)
-        return@patch
-    }
-    if (!bindingsReady) {
-        Logger.printException {
-            "Record calls: $AUDIO_SOURCE_SINK or $AUDIO_API_PROXY does not match the expected " +
-                "shape on $CALL_RECORD_SUPPORTED_INSTAGRAM_VERSION, installing nothing"
-        }
         return@patch
     }
 
@@ -120,6 +103,7 @@ val InstagramCallRecorder = patch(
 
     // The record pill goes on the call screen.
     runCatching {
+        CallRecordEngine.sinkBindings = sinkBindings
         CallRecordEngine.checkCrashMark(appContext)
         appContext.registerActivityLifecycleCallbacks(CallRecordWatcher())
     }.onFailure {
@@ -129,5 +113,31 @@ val InstagramCallRecorder = patch(
     Logger.printInfo { "Record calls installed (Instagram $CALL_RECORD_SUPPORTED_INSTAGRAM_VERSION)" }
 }
 
-/** The engine's sink callbacks: a frame goes to the recorder, the rest are ignored. */
-private val SINK_ENGINE_METHODS = setOf("onFrame", "onEncodedPacket", "onPositionUpdate")
+internal class CallRecordSinkBindings(
+    val constructor: Constructor<*>,
+    val add: Method,
+    val remove: Method,
+) {
+    companion object {
+        fun resolve(hostLoader: ClassLoader, audioApiClass: Class<*>): CallRecordSinkBindings {
+            val sinkClass = Class.forName(AUDIO_SOURCE_SINK, false, hostLoader)
+            // Load only the bridge with the host as parent. Its dependency on a
+            // host superclass must resolve through the same loader as AudioApi.
+            val bridgeLoader = PathClassLoader(modulePath, hostLoader)
+            val bridge = Class.forName(AUDIO_SINK_BRIDGE, false, bridgeLoader).asSubclass(sinkClass)
+            check(bridge.classLoader === bridgeLoader) { "Recording sink was loaded by an unexpected loader" }
+            for (name in listOf("onFrame", "onEncodedPacket", "onPositionUpdate")) {
+                val callback = sinkClass.declaredMethods.single { it.name == name }
+                val override = bridge.getDeclaredMethod(name, *callback.parameterTypes)
+                check(override.returnType == callback.returnType) { "Recording sink callback $name changed" }
+            }
+
+            val sinkArguments = arrayOf(String::class.java, Int::class.javaPrimitiveType!!, sinkClass)
+            return CallRecordSinkBindings(
+                bridge.getConstructor(Consumer::class.java),
+                audioApiClass.getMethod("addSink", *sinkArguments),
+                audioApiClass.getMethod("removeSink", *sinkArguments),
+            )
+        }
+    }
+}

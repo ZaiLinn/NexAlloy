@@ -3,9 +3,12 @@ package io.github.nexalloy.revanced.twitch
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.scopedHook
 import java.util.LinkedHashMap
+import org.luckypray.dexkit.wrap.DexMethod
 
 private const val EVENT_DISPATCHER = "tv.twitch.android.core.mvp.viewdelegate.EventDispatcher"
 private const val CLAIM_HISTORY_SIZE = 256
+internal const val TWITCH_IRC_EVENT_CONSTRUCTOR =
+    "Lu46;-><init>(Lvr6;Ln46;Ljava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lgnz;)V"
 
 // A bounded, process-local cache like Lurk's claim handlers. Updates can repeat an outstanding claim.
 private class ClaimHistory {
@@ -101,9 +104,8 @@ internal val TwitchChatTimestamps = twitch322Patch(
         "J", String::class.java, String::class.java, classLoader.loadClass("s8o"), Map::class.java,
         classLoader.loadClass("n46"), classLoader.loadClass("bn5"), classLoader.loadClass("sx2"),
     )
-    val event = parser.returnType.declaredConstructors.single {
-        it.parameterTypes.getOrNull(2) == java.lang.Long::class.java
-    }
+    // The parser calls the full IRC event constructor, including its two String arguments.
+    val event = DexMethod(TWITCH_IRC_EVENT_CONSTRUCTOR).toConstructor()
 
     line.hookMethod {
         before { param ->
@@ -113,7 +115,7 @@ internal val TwitchChatTimestamps = twitch322Patch(
     }
     parser.hookMethod(scopedHook(event) {
         before { param ->
-            if (param.args[2] == null) param.args[2] = System.currentTimeMillis()
+            if (param.args[2] == null) param.args[2] = System.currentTimeMillis() / 1_000
         }
     })
 }

@@ -2,28 +2,15 @@
 package io.github.nexalloy.revanced.wikipedia.tracking
 
 import app.morphe.extension.shared.Logger
-import io.github.nexalloy.PatchExecutor
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
-import java.lang.reflect.Method
-
-/** okhttp builders that can carry a named header; Request.Builder is the one the app uses. */
-private fun PatchExecutor.findHeaderMethod(className: String): Method? = runCatching {
-    classLoader.loadClass(className)
-        .getDeclaredMethod("header", String::class.java, String::class.java)
-}.onFailure {
-    Logger.printInfo { "NexAlloy Wikipedia: $className.header not found: $it" }
-}.getOrNull()
 
 /**
  * The build patch removes the builder.header("X-WMF-UUID", uuid) call inside the merged
  * CommonHeaderRequestInterceptor.intercept method (found by the header name, because R8
  * merged the interceptor into another class). At runtime the same call is skipped while
- * intercept runs: okhttp's header(name, value) is hooked only for the duration of the
- * intercepted request, and returns the builder unchanged for the install ID header, which
- * leaves the header out of the request exactly like the removed call. User-Agent and every
- * other header are untouched.
+ * intercept runs. The hook skips the install ID header while allowing the other header writes.
  */
 val RemoveInstallId = patch(
     name = "Don't send install ID",
@@ -38,14 +25,11 @@ val RemoveInstallId = patch(
         return@patch
     }
 
-    // okhttp3.Request.Builder.header(String, String) is the call the source patch removes;
-    // Headers.Builder.header has the same shape and is covered as well.
-    val headerCalls = listOf(
-        findHeaderMethod("okhttp3.Request\$Builder"),
-        findHeaderMethod("okhttp3.Headers\$Builder"),
-    ).filterNotNull()
+    val headerCalls = runCatching { ::wikipediaHeaderCalls.dexMethodList.map { it.toMethod() } }
+        .onFailure { Logger.printInfo { "NexAlloy Wikipedia: request header binding failed: $it" } }
+        .getOrDefault(emptyList())
     if (headerCalls.isEmpty()) {
-        Logger.printInfo { "NexAlloy Wikipedia: okhttp header(String, String) not found, skipping Don't send install ID" }
+        Logger.printInfo { "NexAlloy Wikipedia: request header writer not found, skipping Don't send install ID" }
         return@patch
     }
 
@@ -54,7 +38,7 @@ val RemoveInstallId = patch(
             scopedHook(header) {
                 before { param ->
                     if (param.args[0] == INSTALL_ID_HEADER) {
-                        param.result = param.thisObject
+                        param.result = if (header.returnType == Void.TYPE) null else param.thisObject
                     }
                 }
             }

@@ -1,9 +1,7 @@
 // Adapted from SysAdminDoc/HushGram (GPL-3.0):
 // extensions/instagram/src/main/java/app/hushgram/extension/instagram/download/CallRecorder.java
 // and CallAudioSink.java (call recording engine: sinks, resampling, AAC encode, MediaStore publish).
-// Runtime-hook port for NexAlloy: the bytecode patch made the extension sink extend
-// Instagram's com.facebook.rsys.audio.gen.AudioSourceSink; here the Kotlin sink subclass
-// extends the compileOnly stub, which resolves to the host class at runtime.
+// The sink bridge calls this recorder through a platform Consumer.
 package io.github.nexalloy.revanced.instagram
 
 import android.content.ContentValues
@@ -22,9 +20,6 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import app.morphe.extension.shared.Logger
 import app.morphe.extension.shared.Utils
-import com.facebook.rsys.audio.frame.gen.AudioFrame
-import com.facebook.rsys.audio.gen.AudioEncodedPacket
-import com.facebook.rsys.audio.gen.AudioSourceSink
 import java.io.File
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
@@ -32,22 +27,7 @@ import java.lang.reflect.Modifier
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
-
-/**
- * One person's sound on a call: the engine hands every decoded frame of that
- * person's stream to [onFrame]; the other engine callbacks do nothing.
- */
-internal class CallRecordAudioSink internal constructor(val track: CallRecordTrack) : AudioSourceSink() {
-    override fun onFrame(frame: AudioFrame?) {
-        if (frame != null) CallRecordEngine.frame(track, frame)
-    }
-
-    override fun onEncodedPacket(packet: AudioEncodedPacket?) {
-    }
-
-    override fun onPositionUpdate(x: Float, y: Float, z: Float) {
-    }
-}
+import java.util.function.Consumer
 
 /**
  * The call recording engine. The patch hands the engine's audio API and each call
@@ -101,6 +81,7 @@ internal object CallRecordEngine {
         private set
 
     private var main: Handler? = null
+    var sinkBindings: CallRecordSinkBindings? = null
 
     /** Called as the call engine makes its audio API. Never throws. */
     fun onAudioApi(api: Any?) {
@@ -184,11 +165,13 @@ internal object CallRecordEngine {
         val app = context.applicationContext
         val api = engineAudio.get()
         val model = latestModel
+        val sinks = sinkBindings
         var people: List<CallRecordPerson> = emptyList()
         var why: String? = null
         when {
             api == null -> why = "the call engine's audio isn't known"
             model == null -> why = "no call is known"
+            sinks == null -> why = "no recording sink is available"
             disabledByPreviousCrash -> why = "recording is disabled for this launch"
             else -> {
                 try {
@@ -204,7 +187,7 @@ internal object CallRecordEngine {
             toast(app, "无法开始录制本次通话", "Couldn't start recording this call")
             return
         }
-        val started = CallRecordRecording(app, api ?: return, people)
+        val started = CallRecordRecording(app, api ?: return, people, sinks ?: return)
         recording = started
         started.begin()
     }
@@ -339,21 +322,6 @@ internal object CallRecordEngine {
         return found ?: throw NoSuchMethodException(type.name + "." + name)
     }
 
-    /** The audio API's addSink or removeSink: (String id, int stream type, the engine's sink). */
-    @Throws(NoSuchMethodException::class)
-    internal fun sinkMethod(api: Any, name: String, sink: Any): Method {
-        for (method in api.javaClass.methods) {
-            val takes = method.parameterTypes
-            if (method.name == name && takes.size == 3 && takes[0] == String::class.java &&
-                takes[1] == Int::class.javaPrimitiveType && takes[2].isInstance(sink)
-            ) {
-                method.isAccessible = true
-                return method
-            }
-        }
-        throw NoSuchMethodException(api.javaClass.name + "." + name)
-    }
-
     // The call's people.
 
     /** You, then everyone else on the call, each once; the engine's service participant isn't a person. */
@@ -486,8 +454,8 @@ internal class CallRecordResampler {
  * One person's frames, at [CallRecordEngine.RATE] mono, waiting for the mix. The engine's
  * thread pushes them and the recorder's takes them, so both go through this lock.
  */
-internal class CallRecordTrack(val id: String) {
-    val sink = CallRecordAudioSink(this)
+internal class CallRecordTrack(val id: String, sinks: CallRecordSinkBindings) {
+    val sink: Any = sinks.constructor.newInstance(Consumer<Any> { frame -> CallRecordEngine.frame(this, frame) })
     private val resampler = CallRecordResampler()
     private val queue = FloatArray(CallRecordEngine.RATE * 2)
     private var head = 0
@@ -582,6 +550,7 @@ internal class CallRecordRecording(
     private val app: Context,
     private val api: Any,
     private val people: List<CallRecordPerson>,
+    private val sinks: CallRecordSinkBindings,
 ) {
     private val since = SystemClock.elapsedRealtime()
     private val thread = HandlerThread("NexAlloy CallRecorder", Process.THREAD_PRIORITY_AUDIO)
@@ -635,14 +604,16 @@ internal class CallRecordRecording(
     internal fun join(person: CallRecordPerson) {
         for (track in tracks) if (track.id == person.id) return
         if (username == null && !person.self) username = person.username
-        val track = CallRecordTrack(person.id)
+        var track: CallRecordTrack? = null
         try {
+            val newTrack = CallRecordTrack(person.id, sinks)
+            track = newTrack
             CallRecordEngine.markStarting(app, true)
             markedAt = SystemClock.elapsedRealtime()
-            CallRecordEngine.sinkMethod(api, "addSink", track.sink).invoke(api, person.id, CallRecordEngine.DEFAULT_STREAM, track.sink)
-            tracks.add(track)
+            sinks.add.invoke(api, person.id, CallRecordEngine.DEFAULT_STREAM, newTrack.sink)
+            tracks.add(newTrack)
         } catch (t: Throwable) {
-            track.closed = true
+            track?.closed = true
             Logger.printException({ "Record calls: the engine refused a sink for ${if (person.self) "you" else "a person on the call"}" }, t)
         }
     }
@@ -714,8 +685,7 @@ internal class CallRecordRecording(
             frames += track.frames
             track.closed = true
             try {
-                CallRecordEngine.sinkMethod(api, "removeSink", track.sink)
-                    .invoke(api, track.id, CallRecordEngine.DEFAULT_STREAM, track.sink)
+                sinks.remove.invoke(api, track.id, CallRecordEngine.DEFAULT_STREAM, track.sink)
             } catch (t: Throwable) {
                 Logger.printException({ "Record calls: couldn't take a sink off" }, t)
             }

@@ -7,6 +7,8 @@ package io.github.nexalloy.revanced.instagram
 import app.morphe.extension.shared.Logger
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.morphe.AccessFlags
+import io.github.nexalloy.morphe.accessFlags
 import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.findMethodListDirect
 import io.github.nexalloy.morphe.strings
@@ -218,11 +220,10 @@ private val seenReelsDataSourceInsert = findMethodDirect {
 }
 
 /**
- * The data source's add: the one (List) void method that runs the one helper of the same class
- * loading addItemInternal() (X.0AO2.A0Z through A0B on 457; the updateItems sibling hands its list
- * to this one and matches nothing itself).
+ * The data source's public append entry. Its private static list helper also calls
+ * addItemInternal() on 457, so the helper call alone cannot distinguish them.
  */
-private val seenReelsDataSourceAdd = findMethodDirect {
+internal val seenReelsDataSourceAdd = findMethodDirect {
     val dataSource = seenReelsDataSourceInsert().className
     val helper = findMethod {
         matcher {
@@ -235,6 +236,7 @@ private val seenReelsDataSourceAdd = findMethodDirect {
             declaredClass(dataSource)
             paramTypes("java.util.List")
             returnType("void")
+            accessFlags(AccessFlags.PUBLIC)
             addInvoke(helper.descriptor)
         }
     }.single()

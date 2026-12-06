@@ -15,10 +15,8 @@ import io.github.nexalloy.revanced.sudoku.shared.checkSudokuVersion
  */
 val SudokuDisableAdSdk = patch(
     name = "Disable ad SDK",
-    description = "Stops the AppLovin MAX mediation stack — and with it Pangle, Amazon APS, " +
-        "Chartboost, InMobi, Mintegral, Fyber, Bigo and the rest — from ever initialising. " +
-        "The game starts faster and makes no ad-network requests at all. Requires \"Remove ads\": " +
-        "on its own it would only make the app fail to find ads, not stop asking for them. " +
+    description = "Skips the game's AppLovin MAX mediation initialization and the ad preloading " +
+        "it triggers. Use with \"Remove ads\" to suppress the game's regular ad placements. " +
         "Adapted for Easy Sudoku 5.87.0.",
 ) {
     checkSudokuVersion()

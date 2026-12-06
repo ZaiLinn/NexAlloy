@@ -121,7 +121,7 @@ internal class ThreadsSaveMenuBindings(
     val paddingMethod: Method,
     val baseModifierField: Field,
     val function0Class: Class<*>,
-    val unitInstance: Any?,
+    val unitInstance: Any,
 ) {
     /** True while the post menu's composition runs on this thread; set by the menu lambda hook. */
     val inComposition = ThreadLocal<Boolean>()
@@ -142,10 +142,10 @@ internal class ThreadsSaveMenuBindings(
         return Proxy.newProxyInstance(
             function0Class.classLoader,
             arrayOf(function0Class),
-        ) { _, method, _ ->
+        ) { proxy, method, args ->
             when {
-                method.declaringClass == Any::class.java && method.name == "equals" -> true
-                method.declaringClass == Any::class.java && method.name == "hashCode" -> System.identityHashCode(menu)
+                method.declaringClass == Any::class.java && method.name == "equals" -> proxy === args?.firstOrNull()
+                method.declaringClass == Any::class.java && method.name == "hashCode" -> System.identityHashCode(proxy)
                 method.declaringClass == Any::class.java && method.name == "toString" -> "NexAlloyThreadsSaveClick"
                 else -> {
                     runCatching {
@@ -207,15 +207,14 @@ internal class ThreadsSaveMenuBindings(
                 ?: throw NoSuchMethodException("row padding builder")
 
             // The static base modifier every menu row builds on: X.04K.A02 on 450.
-            val baseModifierField = ThreadsReflect.clazz(loader, "X.04K").declaredFields
-                .filter { it.name == "A02" && Modifier.isStatic(it.modifiers) && it.type == modifierClass }
-                .singleOrNull()?.apply { isAccessible = true }
-                ?: throw NoSuchFieldException("static base row modifier")
+            val baseModifierField = ThreadsReflect.field(ThreadsReflect.clazz(loader, "X.04K"), "A02")
+            check(Modifier.isStatic(baseModifierField.modifiers) && modifierClass.isAssignableFrom(baseModifierField.type)) {
+                "Static base modifier does not implement ${modifierClass.name}"
+            }
 
             val function0Class = ThreadsReflect.clazz(loader, "kotlin.jvm.functions.Function0")
-            val unitInstance = runCatching {
-                ThreadsReflect.field(ThreadsReflect.clazz(loader, "kotlin.Unit"), "INSTANCE").get(null)
-            }.getOrNull()
+            // Threads' own menu lambda returns this renamed Kotlin Unit singleton.
+            val unitInstance = checkNotNull(ThreadsReflect.field(ThreadsReflect.clazz(loader, "X.BZK"), "A00").get(null))
 
             return ThreadsSaveMenuBindings(
                 menuInvoke = invoke,
@@ -288,7 +287,7 @@ private fun saveOneMedia(bindings: ThreadsSaveBindings, context: Context, media:
  * X.Slj.invoke; the note names the source file, so it survives Redex, and its line number pins it
  * to the builds this port's obfuscated bindings were verified against).
  */
-private val threadsMenuLambda = findMethodDirect {
+internal val threadsMenuLambda = findMethodDirect {
     findMethod {
         matcher {
             name("invoke")

@@ -30,6 +30,7 @@ import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
 import java.lang.reflect.Field
+import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -68,9 +69,11 @@ val InstagramHideExploreGrid = patch(
     }
 
     // 1. The pages: every page the parser hands back leaves empty, with nothing more behind it.
-    val parser = ::explorePageParser.memberOrNull
-    val pageFields = (parser as? java.lang.reflect.Method)?.let(::explorePageFields)
-    if (parser == null || pageFields == null) {
+    val parser = ::explorePageParser.memberOrNull as? Method
+    val pageClass = IgxReflect.classOrNull(classLoader, EXPLORE_PAGE_CLASS)
+        ?.takeIf { parser?.returnType?.isAssignableFrom(it) == true }
+    val pageFields = pageClass?.let(::explorePageFields)
+    if (parser == null || pageClass == null || pageFields == null) {
         Logger.printException {
             "NexAlloy IG explore grid: Explore page parser or its page's fields not found, the grid stays"
         }
@@ -79,6 +82,7 @@ val InstagramHideExploreGrid = patch(
         parser.hookMethod {
             after { param ->
                 val page = param.result ?: return@after
+                if (!pageClass.isInstance(page)) return@after
                 try {
                     sections.set(page, ArrayList<Any?>())
                     moreAvailable.setBoolean(page, false)
@@ -127,6 +131,7 @@ val InstagramHideExploreGrid = patch(
 
 /** Instagram release the obfuscated bindings were verified against. */
 private const val SUPPORTED_INSTAGRAM_VERSION = "457.0.0.55.73"
+internal const val EXPLORE_PAGE_CLASS = "X.086M"
 
 /** The Explore fragments' load-more row states, held weakly the way the extension held them. */
 private val exploreStates: MutableMap<Any, Boolean> =
@@ -134,12 +139,10 @@ private val exploreStates: MutableMap<Any, Boolean> =
 
 /**
  * The page's three fields (X.086M on 457): its section list, and its two "more" flags. Fixed
- * names, validated against the page's own shape - a List field and two boolean fields on the
- * class the parser answers - and null when any of them isn't there, which leaves the page alone.
+ * names, validated against the concrete model. The parser declares its result as Object.
  */
-private fun explorePageFields(parser: java.lang.reflect.Method): Triple<Field, Field, Field>? =
+private fun explorePageFields(page: Class<*>): Triple<Field, Field, Field>? =
     runCatching {
-        val page = parser.returnType
         val listField = page.getDeclaredField("A06")
         val moreField = page.getDeclaredField("A09")
         val autoField = page.getDeclaredField("A0A")
@@ -160,7 +163,7 @@ private fun explorePageFields(parser: java.lang.reflect.Method): Triple<Field, F
  * "session_paging_token", the keys of the page it reads (X.0D9X's unsafeParseFromJson on
  * 457). Located by its own string literals, not by name.
  */
-private val explorePageParser = findMethodDirect {
+internal val explorePageParser = findMethodDirect {
     findMethod {
         matcher { strings("sectional_items", "session_paging_token") }
     }.single()

@@ -2,6 +2,7 @@
 package io.github.nexalloy.revanced.wikipedia.tracking
 
 import io.github.nexalloy.morphe.Fingerprint
+import io.github.nexalloy.morphe.findMethodListDirect
 
 /** The header name that carries the app's permanent install ID. */
 internal const val INSTALL_ID_HEADER = "X-WMF-UUID"
@@ -15,6 +16,19 @@ internal const val INSTALL_ID_HEADER = "X-WMF-UUID"
 internal object CommonHeadersFingerprint : Fingerprint(
     strings = listOf(INSTALL_ID_HEADER),
 )
+
+private val requestHeaderSignatures = setOf(
+    "Lretrofit2/Retrofit;->header(Ljava/lang/String;Ljava/lang/String;)V",
+    "Lokhttp3/Request\$Builder;->header(Ljava/lang/String;Ljava/lang/String;)Lokhttp3/Request\$Builder;",
+    "Lokhttp3/Headers\$Builder;->header(Ljava/lang/String;Ljava/lang/String;)Lokhttp3/Headers\$Builder;",
+)
+
+/** R8 merged the request builder into Retrofit on 50619. Check what the interceptor calls. */
+internal val wikipediaHeaderCalls = findMethodListDirect {
+    CommonHeadersFingerprint.run().invokes
+        .filter { it.descriptor in requestHeaderSignatures }
+        .distinctBy { it.descriptor }
+}
 
 /**
  * Test Kitchen (Wikimedia's metrics client) builds every interaction event in one method,

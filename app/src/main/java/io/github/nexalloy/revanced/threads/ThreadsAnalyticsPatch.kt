@@ -6,6 +6,7 @@
 package io.github.nexalloy.revanced.threads
 
 import app.morphe.extension.shared.Logger
+import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.FindMethodFunc
 import io.github.nexalloy.FindMethodListFunc
 import io.github.nexalloy.hookMethod
@@ -80,31 +81,35 @@ val ThreadsDisableAnalytics = patch(
     // instead. The MQTT settings constructor uses the same string as a fallback and is handled
     // below, so it is left out of this group.
     runCatching {
-        val answers = ::threadsAnalyticsDefaultAddressAnswers.dexMethodList
-            .map { it.toMethod() }
-            .filter { it.parameterTypes.none { p -> p == JSONObject::class.java } }
-        if (answers.isEmpty()) {
-            error("no method answers the default event log address as it is")
-        }
         val refused = AtomicBoolean()
-        for (answer in answers) {
-            answer.hookMethod {
-                after { param ->
-                    if (param.result != THREADS_ANALYTICS_LOGGING_URL) return@after
-                    param.result = THREADS_ANALYTICS_NOWHERE
-                    if (refused.compareAndSet(false, true)) {
-                        Logger.printInfo {
-                            "NexAlloy Threads analytics: default event log address refused in ${answer.declaringClass.name}->${answer.name}"
+        var installed = 0
+        for (target in ::threadsAnalyticsDefaultAddressAnswers.dexMethodList) {
+            runCatching {
+                val answer = target.toMethod()
+                answer.hookMethod {
+                    after { param ->
+                        if (param.result != THREADS_ANALYTICS_LOGGING_URL) return@after
+                        param.result = THREADS_ANALYTICS_NOWHERE
+                        if (refused.compareAndSet(false, true)) {
+                            Logger.printInfo {
+                                "NexAlloy Threads analytics: default event log address refused in ${answer.declaringClass.name}->${answer.name}"
+                            }
                         }
                     }
                 }
+                installed++
+            }.onFailure { error ->
+                XposedBridge.log("NexAlloy Threads analytics: could not hook ${target.className}->${target.name}")
+                XposedBridge.log(error)
             }
         }
-        Logger.printInfo { "NexAlloy Threads analytics: default event log address refused on ${answers.size} answer(s)" }
-    }.onFailure {
-        Logger.printException {
-            "NexAlloy Threads analytics: default event log answers not found, those uploads still go out"
-        }
+        check(installed > 0) { "no method answers the default event log address" }
+        Logger.printInfo { "NexAlloy Threads analytics: default event log address refused on $installed answer(s)" }
+    }.onFailure { error ->
+        Logger.printException(
+            { "NexAlloy Threads analytics: default event log answers not found, those uploads still go out" },
+            error,
+        )
     }
 
     // The MQTT client's settings: the analytics endpoint they read is stored as a String field
@@ -171,15 +176,15 @@ private val threadsAnalyticsPigeonAddress: FindMethodFunc = findMethodDirect {
 
 /**
  * Every method that answers Meta's default event log address as it is. On 450: the two
- * providers X.PoA->get and X.blm->get (the build-time patch found the same two), plus the MQTT
- * settings constructor that uses the address as a fallback, which the caller filters out.
+ * providers X.PoA->get and X.blm->get. The MQTT constructor also contains the
+ * literal and is handled separately.
  */
-private val threadsAnalyticsDefaultAddressAnswers: FindMethodListFunc = findMethodListDirect {
+internal val threadsAnalyticsDefaultAddressAnswers: FindMethodListFunc = findMethodListDirect {
     findMethod {
         matcher {
             strings(THREADS_ANALYTICS_LOGGING_URL)
         }
-    }
+    }.filter { it.isMethod && (it.returnTypeName == "java.lang.String" || it.returnTypeName == "java.lang.Object") }
 }
 
 /**

@@ -110,8 +110,11 @@ val InstagramHideProfileSuggestions = patch(
     }
 
     // 3. The header's standalone row of suggestions: its type is never added to the row list.
-    val setup = ::profileHeaderRowTypesSetup.memberOrNull
-    val standaloneRow = setup?.let { profileStandaloneRowType(it, classLoader) }
+    // The fingerprint identifies <clinit>, which has no reflection Member.
+    val enumClass = runCatching {
+        classLoader.loadClass(::profileHeaderRowTypesSetup.dexMethod.declaredClassName)
+    }.getOrNull()
+    val standaloneRow = enumClass?.let { profileStandaloneRowType(it, classLoader) }
     if (standaloneRow == null) {
         Logger.printException {
             "NexAlloy IG profile suggestions: header row types not found, the standalone suggestions row stays"
@@ -173,10 +176,9 @@ private const val FOLLOW_LIST_HAS_SIMILAR_ACCOUNTS = "UnifiedFollowFragment.HAS_
  * Null when any of it isn't there exactly once.
  */
 private fun profileStandaloneRowType(
-    setup: java.lang.reflect.Member,
+    enumClass: Class<*>,
     loader: ClassLoader,
 ): Pair<Int, Class<*>>? = runCatching {
-        val enumClass = loader.loadClass(setup.declaringClass.name)
         if (!enumClass.isEnum) return null
         val constant = enumClass.enumConstants.filterIsInstance<Enum<*>>()
             .singleOrNull { it.name == "ITEM_TYPE_STANDALONE_USER_CHAINING" } ?: return null
@@ -266,7 +268,7 @@ private val profileChainingButtonSetup = findMethodDirect {
  * The header's row-type enum setup: the one method loading "ITEM_TYPE_STANDALONE_USER_CHAINING"
  * (X.0Bn6's static setup on 457). Located by its own string literal, not by name.
  */
-private val profileHeaderRowTypesSetup = findMethodDirect {
+internal val profileHeaderRowTypesSetup = findMethodDirect {
     findMethod {
         matcher { strings("ITEM_TYPE_STANDALONE_USER_CHAINING") }
     }.single()

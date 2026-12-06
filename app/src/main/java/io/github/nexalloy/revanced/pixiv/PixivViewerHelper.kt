@@ -103,10 +103,10 @@ internal object PixivViewerHelper {
 
     /**
      * The zoom attacher of each fullscreen page, captured from the Glide target that was built
-     * inside instantiateItem (the build-time patch read the same pair from locals v3/v4). Weak
-     * keys: the page dies with the pager.
+     * inside instantiateItem. The image view retains the attacher through its listeners, and the
+     * attacher points back to the image view. Keep both sides weak so the pager page can die.
      */
-    private val attachers = WeakHashMap<View, Any>()
+    private val attachers = WeakHashMap<View, WeakReference<Any>>()
 
     /** Pending badge timeouts by page, main thread only. */
     private class BadgeTimeout(val token: Long, val runnable: Runnable)
@@ -148,7 +148,7 @@ internal object PixivViewerHelper {
         try {
             val layout = getFieldValue(target, "e") as? ViewGroup ?: return
             val attacher = getFieldValue(target, "f")
-            if (attacher != null) synchronized(this) { attachers[layout] = attacher }
+            if (attacher != null) synchronized(this) { attachers[layout] = WeakReference(attacher) }
         } catch (t: Throwable) {
             Logger.printException({ "NexAlloy Pixiv viewer: target capture failed" }, t)
         }
@@ -193,7 +193,7 @@ internal object PixivViewerHelper {
     }
 
     /** The pending-attacher map is written and read from different hook callbacks: guard it. */
-    private fun attacherOf(pageLayout: View): Any? = synchronized(this) { attachers[pageLayout] }
+    private fun attacherOf(pageLayout: View): Any? = synchronized(this) { attachers[pageLayout]?.get() }
 
     private fun takeDetailBitmap(illust: Any?, pageIndex: Int): Bitmap? {
         val snapshot = detailSnapshot ?: return null

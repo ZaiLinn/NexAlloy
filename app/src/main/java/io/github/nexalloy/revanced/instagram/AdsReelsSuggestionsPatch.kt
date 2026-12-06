@@ -28,8 +28,6 @@ import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.AccessFlags
 import io.github.nexalloy.morphe.accessFlags
 import io.github.nexalloy.morphe.findMethodDirect
-import io.github.nexalloy.morphe.findMethodListDirect
-import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
 import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentHashMap
@@ -38,8 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Leaves the cards of accounts to follow out of Reels. Every reel still plays.
  *
  * Every item of a Reels page comes out of one converter as a clips item, and every caller of
- * that converter skips an item it answers null for (X.05ZB.A04 on 457, the one method loading
- * "live_preview_"). While this patch is on, an item whose kind is one of the four suggested
+ * that converter skips an item it answers null for (X.05ZB.A04 on 457). While this patch is on,
+ * an item whose kind is one of the four suggested
  * kinds is answered null, and so is a NETEGO item whose unit type is friends or creators to
  * follow. The friends tab of Reels, when it has no reels to show, makes a page of people to
  * follow into a clips item of its own outside the converter; that maker's answer is nulled too,
@@ -82,20 +80,16 @@ val InstagramHideReelsSuggestions = patch(
     }
 
     // 2. The friends tab's page maker: its answer is nulled like its returns were wrapped.
-    val makers = ::reelsFriendsTabPageMakers.dexMethodList
-        .map { runCatching { it.toMember() }.getOrNull() }
-        .filterIsInstance<java.lang.reflect.Method>()
-    if (makers.isEmpty()) {
+    val maker = ::reelsFriendsTabPageMaker.memberOrNull
+    if (maker == null) {
         Logger.printException {
             "NexAlloy IG reels suggestions: friends tab page maker not found, its page of people to follow stays"
         }
     } else {
-        for (maker in makers) {
-            maker.hookMethod {
-                after { param -> if (dropReelsSuggestion(param.result)) param.result = null }
-            }
+        maker.hookMethod {
+            after { param -> if (dropReelsSuggestion(param.result)) param.result = null }
         }
-        Logger.printInfo { "NexAlloy IG reels suggestions: filtering ${makers.size} friends tab page maker(s)" }
+        Logger.printInfo { "NexAlloy IG reels suggestions: filtering the friends tab page maker" }
     }
 }
 
@@ -159,9 +153,9 @@ private fun reelsItemKind(item: Any): String? {
             .flatMap { it.declaredFields.asSequence() }
             .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type.isEnum }
             .filter { enumField ->
-                enumField.type.enumConstants.any { constant ->
+                enumField.type.enumConstants?.any { constant ->
                     (constant as? Enum<*>)?.name == "SUGGESTED_USERS"
-                }
+                } == true
             }
             .toList()
     }.getOrDefault(emptyList())
@@ -185,41 +179,28 @@ private fun reelsNetegoType(item: Any): String? = runCatching {
 
 // --- fingerprints, verified against 457.0.0.55.73 ---
 
-/**
- * The converter that makes a clips item from the server's Reels item: the one method loading
- * "live_preview_", the start of the id it gives a live's preview item (X.05ZB.A04 on 457). A
- * Redex string pool's own getter holds every string it pools, so the (int) String pool getters
- * are left out, the way the build-time fingerprint left them out.
- */
-private val reelsItemConverter = findMethodDirect {
-    findMethod {
-        matcher { strings("live_preview_") }
-    }.filter { !(it.paramTypeNames == listOf("int") && it.returnTypeName == "java.lang.String") }
-        .single()
-}
-
-/**
- * The makers of the friends tab's page of people to follow: the static one-argument methods of
- * the converter's own class answering the converter's item type that read a constant of the
- * item-kind enum - the enum whose setup names the kinds (X.05ZE on 457, found by the
- * "CREATORS_YOU_MAY_FOLLOW" and "NETEGO_SUGGESTED_CREATORS" strings only its setup loads).
- * The build-time patch hooked the one reading the constant named SUGGESTED_USERS
- * (X.05ZB.A05 on 457); the filter inside the hook drops only suggested-kind answers, so any
- * sibling that reads the same enum is safe to filter the same way.
- */
-private val reelsFriendsTabPageMakers = findMethodListDirect {
-    val converter = reelsItemConverter()
-    val kindEnum = findMethod {
-        matcher { strings("CREATORS_YOU_MAY_FOLLOW", "NETEGO_SUGGESTED_CREATORS") }
-    }.single().className
+/** The 457 converter that turns a server item into a Reels item. */
+internal val reelsItemConverter = findMethodDirect {
     findMethod {
         matcher {
-            declaredClass(converter.className)
-            paramCount(1)
+            declaredClass("X.05ZB")
+            name("A04")
+            paramTypes("X.0Hpp", "com.instagram.common.session.UserSession", "X.06eQ")
+            returnType("X.075A")
             accessFlags(AccessFlags.STATIC)
-            returnType(converter.returnTypeName)
         }
-    }.filter { maker ->
-        maker.instructions.orEmpty().any { it.fieldRef?.className == kindEnum }
-    }
+    }.single()
+}
+
+/** The 457 friends tab's fallback page of suggested accounts. */
+internal val reelsFriendsTabPageMaker = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("X.05ZB")
+            name("A05")
+            paramTypes("X.0c8n")
+            returnType("X.075A")
+            accessFlags(AccessFlags.STATIC)
+        }
+    }.single()
 }

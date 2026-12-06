@@ -41,4 +41,6 @@
 -keep class * extends io.github.nexalloy.morphe.Fingerprint { *; }
 -keep class io.github.nexalloy.morphe.**.FingerprintsKt { *; }
 -keep class io.github.nexalloy.revanced.**.FingerprintsKt { *; }
+# Loaded reflectively from the module APK with Instagram's class loader as parent.
+-keep class io.github.nexalloy.revanced.instagram.CallRecordAudioSink { *; }
 -keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,InnerClasses,EnclosingMethod

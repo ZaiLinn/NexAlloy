@@ -161,6 +161,7 @@ internal object PixivDownloaderHelper {
             cleanupBrokenBottomBarButton(view)
 
             view.post {
+                if (currentBindingToken !== bindingToken) return@post
                 try {
                     injectToolbarDownloadButton(view, work, bindingToken)
                 } catch (t: Throwable) {

@@ -63,7 +63,7 @@ internal val pixivOkHttpClientCtor = findMethodDirect {
         matcher {
             declaredClass("okhttp3.OkHttpClient")
             name("<init>")
-            paramTypes("Lokhttp3/OkHttpClient\$Builder;")
+            paramTypes("okhttp3.OkHttpClient\$Builder")
         }
     }.single()
 }
@@ -150,8 +150,8 @@ private class PixivSearchPreviewApi(loader: ClassLoader) {
      * Rewrites a `sort=popular_desc` search request to its preview counterpart, proceeds, and
      * turns the preview payload (`{items, search_span_limit}`) into the search payload the
      * caller expects (`{items, next_url}`). Every other request passes straight through.
-     * Fail-closed: if building the preview request fails, the original request is sent; if the
-     * rewrite fails, the response is handed over as it arrived.
+     * If building the preview request fails, send the original request. After reading a preview
+     * body, always rebuild it, using the original text if the JSON cannot be rewritten.
      */
     fun intercept(chain: Any): Any? {
         val request = chainRequest.invokeUnwrapping(chain)!!
@@ -180,7 +180,7 @@ private class PixivSearchPreviewApi(loader: ClassLoader) {
                 root.toString()
             }
         }.getOrDefault(text)
-        return runCatching { rebuildBody(response, served, contentType) }.getOrDefault(response)
+        return rebuildBody(response, served, contentType)
     }
 
     private fun buildPreviewRequest(request: Any, url: Any, target: PixivSearchPreviewTarget): Any? {
@@ -256,8 +256,6 @@ val PixivSearchRanking = patch(
         "Unlock popular search automatically. (Pixiv 6.205.0)",
     use = false,
 ) {
-    dependsOn(PixivPopularSearchUnlock)
-
     val clientCtor = runCatching { ::pixivOkHttpClientCtor.member }.getOrNull()
     if (clientCtor == null) {
         Logger.printInfo { "NexAlloy Pixiv: OkHttpClient builder constructor not found, search ranking skipped" }
@@ -273,6 +271,8 @@ val PixivSearchRanking = patch(
         arrayOf(api.interceptorClass),
         PixivSearchPreviewInterceptor(api),
     )
+
+    dependsOn(PixivPopularSearchUnlock)
 
     // Before the constructor copies the builder's lists into the client, so the interceptor
     // travels with every OkHttpClient the app builds, Retrofit's default call factory included.
