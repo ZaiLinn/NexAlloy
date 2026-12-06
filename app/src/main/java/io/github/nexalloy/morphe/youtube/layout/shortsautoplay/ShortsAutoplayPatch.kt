@@ -7,6 +7,7 @@ package io.github.nexalloy.morphe.youtube.layout.shortsautoplay
 
 import app.morphe.extension.youtube.patches.ShortsAutoplayPatch
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
+import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.patch
@@ -50,5 +51,9 @@ internal val shortsAutoplayPatch = patch(
     PreferenceScreen.SHORTS.addPreferences(
         SwitchPreference("morphe_shorts_autoplay", summary = true),
         SwitchPreference("morphe_shorts_autoplay_background", summary = true),
+        SwitchPreference("morphe_shorts_autoplay_flyout_button", summary = true),
     )
+
+    // Adds the autoplay item to the Shorts player menu.
+    setExtensionIsPatchIncluded(ShortsAutoplayPatch::class.java)
 }
