@@ -82,6 +82,24 @@ internal class PatchPlanRecorder(
 ) {
     val appliedPatches = mutableSetOf<Patch>()
     val failedPatches = mutableListOf<Patch>()
+
+    /**
+     * Exclusive execution time per patch, dependencies included as their own entries.
+     *
+     * `dependsOn` runs inside the dependent, so timing the top level alone charges a whole
+     * dependency chain to whichever patch happened to pull it in, and the dependencies never
+     * appear at all (the executor skips patches that are already applied). Each frame therefore
+     * pauses its parent while it runs, so a patch reports only its own body.
+     */
+    val timings = mutableListOf<Pair<String, Long>>()
+
+    private class Frame(val name: String) {
+        var ownNs = 0L
+        var resumedAt = System.nanoTime()
+    }
+
+    private val frames = java.util.ArrayDeque<Frame>()
+
     private val observedPlans = java.util.IdentityHashMap<Patch, Set<String>>()
     private var activePlan: MutableSet<String>? = null
 
@@ -115,6 +133,9 @@ internal class PatchPlanRecorder(
         val previous = activePlan
         val current = linkedSetOf<String>()
         activePlan = current
+        val frame = Frame(patch.name)
+        frames.peekLast()?.let { it.ownNs += System.nanoTime() - it.resumedAt }
+        frames.addLast(frame)
         return try {
             runCatching { execute(patch) }.map {
                 appliedPatches.add(patch)
@@ -125,6 +146,12 @@ internal class PatchPlanRecorder(
                 current
             }
         } finally {
+            frames.removeLast()
+            frame.ownNs += System.nanoTime() - frame.resumedAt
+            if (patch.name.isNotEmpty()) {
+                timings.add(patch.name to frame.ownNs / 1_000_000)
+            }
+            frames.peekLast()?.let { it.resumedAt = System.nanoTime() }
             activePlan = previous
         }
     }
@@ -564,21 +591,18 @@ class PatchExecutor(
     }
 
     private fun executePatches() {
-        val timings = mutableListOf<Pair<String, Long>>()
         patches.forEach { hook ->
             if (planRecorder.appliedPatches.contains(hook)) return@forEach
             /**
              * @see io.github.nexalloy.activity.readSettingsState
              * */
             Logger.printDebug { "Applying patch: ${hook.name}" }
-            val elapsed = measureTimeMillis {
-                planRecorder.runTopLevel(hook, onError = { XposedBridge.log(it) }) {
-                    it.run(this)
-                }
+            planRecorder.runTopLevel(hook, onError = { XposedBridge.log(it) }) {
+                it.run(this)
             }
-            timings.add(hook.name to elapsed)
         }
-        XposedBridge.log("NexAlloy slow patches: " + timings.sortedByDescending { it.second }
+        XposedBridge.log("NexAlloy slow patches: " + planRecorder.timings
+            .sortedByDescending { it.second }
             .take(5).joinToString { "${it.first}=${it.second}ms" })
     }
 
