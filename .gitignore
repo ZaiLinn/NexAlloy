@@ -28,6 +28,7 @@ build-number.properties
 # Local scratch
 .vibe-debug/
 .wip/
+.workbuddy-ai/
 HANDOFF.md
 CODEX-TASKS.md
 
