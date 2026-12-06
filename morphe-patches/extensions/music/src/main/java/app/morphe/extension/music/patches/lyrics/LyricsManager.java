@@ -528,6 +528,7 @@ public final class LyricsManager {
         if (track.equals(existingTrack)) {
             if (pendingTrack != null && pendingTrack.track().equals(track)) {
                 cancelPendingTrack();
+                notifyTrackTransition(false);
             }
             if (videoId.equals(currentVideoId)) {
                 currentRawTitle = rawTitle;
@@ -539,6 +540,8 @@ public final class LyricsManager {
                 }
                 if (staleLyricsDropped && unconfirmedVideoId == null) {
                     deferTrackRebinding(videoId, rawTitle, rawArtist, mediaUri);
+                } else {
+                    notifyTrackTransition(false);
                 }
                 return;
             }
@@ -668,6 +671,7 @@ public final class LyricsManager {
         }
         pendingCommitGeneration++;
         pendingTrack = new PendingTrack(track, rawTitle, rawArtist, mediaUri, videoId);
+        notifyTrackTransition(true);
         final int generation = pendingCommitGeneration;
         Utils.runOnMainThreadDelayed(() -> {
             if (generation != pendingCommitGeneration || pendingTrack == null) {
@@ -704,6 +708,7 @@ public final class LyricsManager {
 
     void onPauseVideoAt(long now) {
         clock.onPause(now, trackDurationMs());
+        notifyPlaybackStateChanged();
     }
 
     /** Injection point; main thread. Immediately resumes word-sync when MedialibPlayer plays. */
@@ -715,6 +720,7 @@ public final class LyricsManager {
 
     void onPlayVideoAt(long now) {
         clock.onPlay(now, trackDurationMs());
+        notifyPlaybackStateChanged();
     }
 
     /** Injection point; main thread. */
@@ -735,6 +741,28 @@ public final class LyricsManager {
 
     void applyPlaybackState(int state, long newPosition, float speed, long videoTime, long now) {
         clock.applyPlaybackState(state, newPosition, speed, videoTime, now, trackDurationMs());
+        notifyPlaybackStateChanged();
+    }
+
+    private void notifyPlaybackStateChanged() {
+        final boolean playing = clock.isPlaying();
+        for (Listener listener : new ArrayList<>(listeners)) {
+            try {
+                listener.onPlaybackStateChanged(playing);
+            } catch (Exception ex) {
+                Logger.printException(() -> "Playback state listener failure", ex);
+            }
+        }
+    }
+
+    private void notifyTrackTransition(boolean transitioning) {
+        for (Listener listener : new ArrayList<>(listeners)) {
+            try {
+                listener.onTrackTransition(transitioning);
+            } catch (Exception ex) {
+                Logger.printException(() -> "Track transition listener failure", ex);
+            }
+        }
     }
 
     public void onDisplayedTrackChanged(@Nullable String title, @Nullable String artist, @Nullable Uri mediaUri) {
@@ -2347,7 +2375,7 @@ public final class LyricsManager {
     private Lyrics restoreCachedSections(@Nullable Lyrics lyrics) {
         final TrackInfo track = currentTrack;
         if (lyrics == null || lyrics.isEmpty() || track == null
-                || !Settings.LYRICS_USE_AI_SECTION.get()
+                || !LyricsAvailability.aiSections()
                 || !SectionDetector.needsDetection(lyrics)) {
             return lyrics;
         }
@@ -2456,7 +2484,7 @@ public final class LyricsManager {
      * callback checks the lyrics and the track it was asked about are still the current ones.
      */
     private void detectSections(@Nullable Lyrics lyrics) {
-        if (!Settings.LYRICS_USE_AI_SECTION.get()) {
+        if (!LyricsAvailability.aiSections()) {
             return;
         }
         if (!SectionDetector.needsDetection(lyrics)) {
@@ -2469,12 +2497,16 @@ public final class LyricsManager {
         }
         sectionsPendingFor = target;
         SectionDetector.detect(track, target,
-                () -> sectionsPendingFor == target, sections -> {
+                () -> sectionsPendingFor == target && LyricsAvailability.aiSections(), sections -> {
                     if (sectionsPendingFor == target) {
                         sectionsPendingFor = null;
                     }
                     // Sections belong to this exact lyrics object, never to whatever replaced it.
                     if (currentLyrics != target || currentTrack != track) {
+                        return;
+                    }
+                    // The setting can be turned off while the request is in flight.
+                    if (!LyricsAvailability.aiSections()) {
                         return;
                     }
                     if (sections == null) {
@@ -2490,7 +2522,7 @@ public final class LyricsManager {
     }
 
     public void requestSectionDetection() {
-        if (!Settings.LYRICS_USE_AI_SECTION.get()) {
+        if (!LyricsAvailability.aiSections()) {
             return;
         }
         final Lyrics target = currentLyrics;
@@ -2505,12 +2537,16 @@ public final class LyricsManager {
         sectionDetecting = true;
         notifySectionDetectionStateChanged();
         SectionDetector.detect(track, target,
-                () -> sectionDetectionTarget == target, sections -> {
+                () -> sectionDetectionTarget == target && LyricsAvailability.aiSections(), sections -> {
                     if (sectionDetectionTarget == target) {
                         sectionDetectionTarget = null;
                         sectionDetecting = false;
                     }
                     if (currentLyrics != target || currentTrack != track) {
+                        notifySectionDetectionStateChanged();
+                        return;
+                    }
+                    if (!LyricsAvailability.aiSections()) {
                         notifySectionDetectionStateChanged();
                         return;
                     }
@@ -2534,6 +2570,9 @@ public final class LyricsManager {
     }
 
     public void applyPendingSections() {
+        if (!LyricsAvailability.aiSections()) {
+            return;
+        }
         List<String> sections = pendingSections;
         Lyrics target = pendingSectionsFor;
         TrackInfo track = pendingSectionsTrack;
@@ -2589,6 +2628,14 @@ public final class LyricsManager {
         void onLyricsChanged(State state, @Nullable Lyrics lyrics);
 
         default void onSectionDetectionStateChanged() {
+        }
+
+        /** Called when playback state or seek timeline updates. */
+        default void onPlaybackStateChanged(boolean playing) {
+        }
+
+        /** Called when a track change is pending before metadata lookup starts or cancels. */
+        default void onTrackTransition(boolean transitioning) {
         }
 
         /** Called when the temporary offset changes outside the panel's own drag. */

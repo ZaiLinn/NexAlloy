@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import app.morphe.extension.music.patches.components.LyricsPanelFilter
@@ -12,6 +13,7 @@ import app.morphe.extension.music.patches.lyrics.LyricsPatch as LyricsLifecycle
 import app.morphe.extension.music.patches.lyrics.session.LockScreenLyrics
 import app.morphe.extension.music.patches.lyrics.session.MiniplayerLyrics
 import app.morphe.extension.music.patches.lyrics.ui.DeviceLyricsTab
+import app.morphe.extension.music.patches.lyrics.ui.PlayerLiveLyricsView
 import app.morphe.extension.music.patches.lyrics.ui.LyricsPanelInstaller
 import app.morphe.extension.music.patches.lyrics.ui.LyricsShareImageProvider
 import app.morphe.extension.music.settings.preference.LyricsAiPromptPreference
@@ -192,7 +194,7 @@ val lyricsPatch = patch(
                     dependency = "morphe_music_lyrics_enabled"
                 ),
                 SwitchPreference("morphe_music_lyrics_word_sync", summary = true),
-                SwitchPreference("morphe_music_lyrics_word_smooth_sweep", summary = true),
+                ListPreference("morphe_music_lyrics_word_animation_mode"),
                 SwitchPreference("morphe_music_lyrics_spring_scroll", summary = true),
                 SwitchPreference("morphe_music_lyrics_relax_scroll", summary = true),
                 SwitchPreference("morphe_music_lyrics_gap_dots", summary = true),
@@ -257,6 +259,7 @@ val lyricsPatch = patch(
                     dependency = "morphe_music_lyrics_enabled"
                 ),
                 SwitchPreference("morphe_music_lyrics_sb_matching", summary = true),
+                SwitchPreference("morphe_music_lyrics_player_live", summary = true),
                 SwitchPreference("morphe_music_lyrics_miniplayer", summary = true),
                 SwitchPreference("morphe_music_lyrics_mediasession", summary = true),
                 NonInteractivePreference(
@@ -308,6 +311,14 @@ val lyricsPatch = patch(
                     inputType = InputType.TEXT_MULTI_LINE
                 )
             )
+        ),
+        PreferenceCategory(
+            key = "morphe_music_lyrics_section_cards_and_fullscreen",
+            sorting = PreferenceScreenPreference.Sorting.UNSORTED,
+            preferences = setOf(
+                SwitchPreference("morphe_music_lyrics_share_use_ai", summary = true, tag = LyricsAiPromptPreference::class.java),
+                SwitchPreference("morphe_music_lyrics_fullscreen_landscape_cover", summary = true),
+            ),
         ),
         screenInfoPreferenceCategory(
             key = "morphe_music_lyrics_section_about",
@@ -467,6 +478,33 @@ val lyricsPatch = patch(
         Logger.printException({
             "Engagement panel controller not found, a lyrics panel shown without a heading will not be used"
         }, it)
+    }
+
+    // The bytecode patch adds the strip to these layouts. In the module, add it after inflation.
+    val resources = appContext.resources
+    val host = appContext.packageName
+    val playerLayoutIds = listOf("watch_while_layout", "watch_while_layout_player")
+        .map { resources.getIdentifier(it, "layout", host) }.filter { it != 0 }.toSet()
+    val titleContainer = resources.getIdentifier("title_and_artist_container", "id", host)
+    val songContainer = resources.getIdentifier("current_song_view", "id", host)
+    if (playerLayoutIds.isNotEmpty()) {
+        LayoutInflater::class.java.getMethod(
+            "inflate", Int::class.javaPrimitiveType, ViewGroup::class.java, Boolean::class.javaPrimitiveType,
+        ).hookMethod {
+            after {
+                if (it.hasThrowable() || (it.args[0] as Int) !in playerLayoutIds) return@after
+                val inflated = it.result as? ViewGroup ?: return@after
+                val root = if (inflated === it.args[1]) inflated.getChildAt(inflated.childCount - 1) else inflated
+                val container = root?.findViewById<ViewGroup>(titleContainer)
+                    ?: root?.findViewById<ViewGroup>(songContainer) ?: return@after
+                if ((0 until container.childCount).any { index -> container.getChildAt(index) is PlayerLiveLyricsView }) {
+                    return@after
+                }
+                container.addView(PlayerLiveLyricsView(container.context), ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ))
+            }
+        }
     }
 
     addSetMetadataHook { metadata -> LyricsLifecycle.onSetMetadata(metadata) }
