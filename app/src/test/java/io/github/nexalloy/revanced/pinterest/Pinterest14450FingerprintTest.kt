@@ -18,8 +18,10 @@ class Pinterest14450FingerprintTest {
                 pinterestFeedRebuilds(bridge).map { it.descriptor }.toSet())
             assertEquals("Lcom/pinterest/legacy/feeds/DynamicFeed;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V",
                 pinterestDynamicFeedConstructor(bridge).descriptor)
-            assertTrue(File("src/main/resources/META-INF/xposed/scope.list").readLines().contains("com.pinterest"))
-            assertContains(File("src/main/AndroidManifest.xml").readText(), "com.pinterest")
+            // The patch sources are kept for reference, but Pinterest is deliberately
+            // unregistered: no scope, no package visibility, no settings entry.
+            assertFalse(File("src/main/resources/META-INF/xposed/scope.list").readLines().contains("com.pinterest"))
+            assertFalse(File("src/main/AndroidManifest.xml").readText().contains("com.pinterest"))
         }
     }
 }

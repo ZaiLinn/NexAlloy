@@ -244,6 +244,7 @@ class PatchPreferenceToggleabilityTest {
         for (path in productionFiles()) {
             val masked = mask(Files.readString(path), blankStrings = true)
             for (match in REGISTRY.findAll(masked)) {
+                if (match.groups["registry"]?.value in UNREGISTERED_REGISTRIES) continue
                 val open = match.range.last
                 val close = matchingDelimiter(masked, open) ?: continue
                 entries += IDENTIFIER.findAll(masked.substring(open + 1, close))
@@ -477,6 +478,14 @@ class PatchPreferenceToggleabilityTest {
         const val UNCOVERED_PREFERENCE_PATCHES = 142
 
         /**
+         * Registries whose source is kept but which are deliberately absent from
+         * appPatchConfigurations. They are not "top-level patches" by this file's
+         * definition, so their entries must not be counted as registered. Pinterest's
+         * patch sources stay in the tree for reference while the app is unscoped.
+         */
+        val UNREGISTERED_REGISTRIES = setOf("PinterestPatches")
+
+        /**
          * Top-level patches that legitimately keep an `<...>` name while registering a
          * preference. `<...>` is the project's "infrastructure / always-on" marker, so each
          * entry must be a patch whose preferences are the settings screen itself or an option
@@ -509,7 +518,7 @@ class PatchPreferenceToggleabilityTest {
         val PATCH_CALL = Regex("""(?<![\w.])patch\s*\(""")
 
         val REGISTRY = Regex(
-            """\bval\s+\w*Patches\s*(?::[^=\n]+)?=\s*(?:arrayOf|listOf)\s*\("""
+            """\bval\s+(?<registry>\w*Patches)\s*(?::[^=\n]+)?=\s*(?:arrayOf|listOf)\s*\("""
         )
 
         val IDENTIFIER = Regex("""\b[A-Za-z_]\w*\b""")
