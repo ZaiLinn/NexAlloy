@@ -116,14 +116,24 @@ android {
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
         }
-        // Shared patch/fingerprint infrastructure: everything outside the per-app
-        // directories, plus the DexKit version (query engine changes invalidate all).
+        // Shared patch/fingerprint infrastructure: only code that can change a DexKit query
+        // result. Hooking utilities, the settings UI and the patch orchestration cannot, so
+        // touching them must not force every host app to re-index. The DexKit version is folded
+        // in because a query engine change invalidates everything.
+        //
+        // Keep this list narrow but correct: anything that can alter how a fingerprint resolves
+        // belongs here, or a module update will reuse stale results.
         val dexkitVersion = Regex("""(?m)^dexkit = "([^"]+)"""")
             .find(rootProject.file("gradle/libs.versions.toml").readText())?.groupValues?.get(1) ?: ""
         stampDigest.update(dexkitVersion.toByteArray())
+        val fingerprintSharedDirs = listOf("io/github/nexalloy/morphe")
+        val fingerprintSharedFiles = setOf("io/github/nexalloy/PatchExecutor.kt")
         sourceRoot.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach {
             val rel = it.relativeTo(sourceRoot).invariantSeparatorsPath
-            if (appDirPaths.none { dir -> rel.startsWith("$dir/") }) {
+            if (appDirPaths.any { dir -> rel.startsWith("$dir/") }) return@forEach
+            val affectsQueries = fingerprintSharedDirs.any { rel.startsWith("$it/") } ||
+                rel in fingerprintSharedFiles
+            if (affectsQueries) {
                 stampDigest.update(it.path.toByteArray())
                 stampDigest.update(it.readBytes())
             }
