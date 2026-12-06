@@ -135,7 +135,7 @@ internal class FacebookPhotoDownloads(private val context: Context) {
         }
     }
 
-    private fun open(initial: URI): HttpURLConnection {
+    internal fun open(initial: URI): HttpURLConnection {
         var source = initial
         repeat(5) {
             val connection = source.toURL().openConnection() as HttpURLConnection
