@@ -242,10 +242,11 @@
 - **Instagram: Hide Instagram Plus prompts** removes the Meta Plus subscription upsell prompts.
 - **Instagram: Hide suggested posts** filters suggested/shopping/survey units out of the feed parser (27 unit kinds in one switch).
 - **Instagram: Hide suggested stories** drops suggested-user stories from the stories tray.
-- **Instagram: Hide suggested accounts in DMs** removes the inbox suggestions and the New message button's suggestion rows.
-- **Instagram: Hide suggested accounts in Reels** removes suggested-account rows from the Reels feed.
-- **Instagram: Hide suggested people on profiles** removes the "Suggested for you" sections from profiles and follow lists.
-- **Instagram: Hide the Explore grid** blanks the Explore grid.
+- **Instagram: Hide suggested accounts in DMs** removes account suggestions from the inbox and Messages search.
+- **Instagram: Hide New message button and suggestions** hides the button and suggestion rows in the new-message and group pickers.
+- **Instagram: Hide suggested accounts in Reels** removes follow suggestions between reels and from the empty Friends tab.
+- **Instagram: Hide suggested people on profiles** removes suggested accounts and the person-plus button on profiles, plus the Suggested tab in follow lists.
+- **Instagram: Hide the Explore grid** clears the grid on the Search tab while keeping search and its results available.
 - **Instagram: Explore without personalization** removes search and end-of-results recommendations ("You may also like").
 - **Instagram: Hide paid partnership Reels** filters reels flagged as paid partnership or boosted out of the Reels feed.
 - **Instagram: Remove the advertising ID** answers the ad-ID reader with a zeroed ID and limit-tracking enabled, and no-ops the framework measurement manager.
@@ -262,32 +263,45 @@
 - **Instagram: Open links externally** opens external links in the system browser instead of the in-app one.
 - **Instagram: Don't save recent searches** keeps accounts and tags you open from search out of the Recent list.
 - **Instagram: Keep photo locations** stops Instagram from stripping location metadata from your photos.
-- **Instagram: Hide seen reels** and **Don't send watch history** / **Don't send feed view history** keep your viewing private.
+- **Instagram: Hide reels you've seen** hides repeat recommendations in the Reels tab. **Don't send reel watch history** and **Don't send feed view history** suppress viewing reports.
 - **Instagram: Don't report screenshots** stops the screenshot listeners from reporting what you screenshot.
 - **Instagram: Skip the ad data reminder** dismisses the periodic "ad data" consent prompts without answering them.
 - **Instagram: Lock your messages** rewrites DM notifications to show only "New message" (notification content hiding; biometric chat locking is not available as a runtime hook).
 - The story download, profile picture and call recording bindings were checked offline against Instagram 457.0.0.55.73. Device verification of these fixes is pending.
 
 ### Twitch
+
 - **Hide display ads** removes native feed/display ads and browse Headliners, and collapses dedicated native ad containers.
 - **Block video ads** skips client-side native VAST video/audio responses and the React Native VAST player through its completion event.
+- **Chat & rewards** adds chat timestamps and auto-claims eligible channel-point bonuses and Drops.
+- **Playback** adds background audio, controls for autoplay and low latency, video diagnostics, and clip downloads to `Downloads/Twitch`.
+- **Interface** shows exact viewer and follower counts and hides selected player buttons, Clips tabs, mature-content prompts, Bits tipping, chat highlights, and subscription upsells.
+- **Disable analytics** blocks selected analytics and crash reports while preserving watch-time events.
 - Adapted for 32.2.0. Server-stitched live pre-roll/mid-roll ads are not covered by these hooks.
 
 ### Tumblr
+
 - **Hide ads** filters sponsored and Blaze posts, native ad placements, ad mediation items and sponsored timeline banners, removes nullable timeline interstitial slots, suppresses ad-free/Premium bottom prompts, and hides the TumblrMart/Premium toolbar icons.
+- Separate switches hide Tumblr TV, the ad-free banner, blog notification reminders, gift prompts, in-app update prompts, and the screenshot share sheet.
+- **Enable premium UI** displays the local Premium badge and settings entry as cosmetic changes.
 - Uses the existing NexAlloy patch toggles and model fingerprint resolution; pagination and unknown timeline items are preserved.
 
 ### Pinterest
+
 - **Hide feed and search ads** removes promoted Pin rows while keeping row IDs, deduplication indexes and pagination aligned.
-- **Download videos and original images** upgrades the native **Download image** action to save an available original to `Pictures/Pinterest`, and adds video downloads (highest-resolution progressive MP4) to `Movies/Pinterest`. Known resized CDN image signatures resolve to `/originals/`; an unresolved or failed original does not silently save a thumbnail. The native Save/board action stays separate.
+- **Download videos and original images** upgrades the native **Download image** action to save an available original to `Pictures/Pinterest` and saves progressive MP4 videos to `Movies/Pinterest`.
+- **Download pins** adds a separate download action for videos on story Pin pages. **Long-press download** adds a grid shortcut, and **Download board** saves up to 500 loaded Pins per board.
+- **Original-quality images** and **Best video quality** request the largest available media. Pins can also display image dimensions and posting dates.
+- **Feed filters** hide AI-labeled Pins, shopping and product Pins, and video Pins.
+- **Links & privacy** adds direct link copying and separate switches to strip link tracking, disable analytics, and hide the advertising ID.
 - **Fix network failure callback** completes failed pre-header Cronet requests with their original `CronetException` instead of throwing a `NullPointerException` on a missing `UrlResponseInfo`.
-- Adapted for 14.45.0 with static and unit coverage; device verification is pending. Originals are resolved from loaded image URLs and require a valid CDN image response. HLS-only videos and carousel/story child media are not supported by these actions.
+- Adapted for 14.45.0 with static and unit coverage. Original-image downloads require a valid CDN response, and video downloads require an available progressive file.
 - Pinterest is included in LSPosed's recommended scope; reinstall the module and reopen LSPosed to refresh the list.
 
 ### Threads
 - Hide ads
 - Separate simplified and traditional Chinese content filters
-- **Save media** adds a **Save media** row to the post menu that saves a post's largest photo, highest-resolution progressive video, or every carousel page to `Pictures/Threads` / `Movies/Threads`. DASH video merging and text-post/quoted-post videos are not covered.
+- **Save media** adds a **Save media** row to the post menu for the largest photo, highest-resolution progressive video, or supported media on each carousel page. Files go to `Pictures/Threads` or `Movies/Threads`.
 - **Max image quality** makes the photo picker always choose the largest available size.
 - **Full size profile pictures** opens the HD avatar in a module-provided fullscreen zoom viewer instead of the small native circle; the plain avatar is the fallback when no HD image exists.
 - **Sanitize sharing links** strips tracking parameters (`xmt`, `slof`, `igsh`, `igshid`, `igsi`, `fbclid`) from shared permalinks at the parser, clipboard, share chooser and activity-start exits.
@@ -301,9 +315,40 @@
 - Hide the bottom ad banner and ad-removal prompts through the app's existing ads-removed state.
 
 ### Facebook
+
 - Hide sponsored feed stories and cached ads, Reels/banner ads, in-stream ads, story ads and Marketplace ads.
 - Hide the stories tray strip (Create story, Music, friend requests) at the top of the feed.
+- **Download photos** adds photo downloads to the viewer on 588.0.0.42.55. On Android 10 and later, the post menu can save all eligible photos to `Pictures/Facebook`.
 - Ports the Facebook App Ads Remover 1.27 ad rules and adds 588-specific signature checks. Older rules remain; older host APKs and device behavior require separate validation.
+
+### LinkedIn
+
+- Hide sponsored posts in native and server-driven feeds and remove **Recommended for you** from Home.
+- **Optimize home scrolling** skips speculative layout of off-screen feed cards.
+
+### IMDb
+
+- Hide ads and rating prompts.
+- Block tracking and disable Braze.
+
+### Wikipedia
+
+- Hide donation requests, the **Donate** menu entry, Games, feature prompts, and surveys with separate switches.
+- Keep the screen on while reading articles and opt out of app experiments.
+- Block usage analytics and install-referrer tracking, and suppress the install ID header with a separate switch.
+
+### Quora
+
+- Remove ads and filter anonymous answers, reshares, picture or video posts, machine-translated answers, and follow suggestions.
+- Disable video autoplay and keep the screen on while reading. An AMOLED dark mode is also available.
+- Block advertising and Android IDs, clipboard reads by Quora pages, WebView debugging, app telemetry, tracking jobs, and web trackers. Separate switches disable analytics and update, rating, and notification prompts.
+
+### Easy Sudoku
+
+- **Remove ads** suppresses banners, interstitials, and app-open ads. **Disable ad SDK** skips AppLovin MAX initialization and preloading.
+- **Instant rewards** grants hints and other rewards normally tied to watching ads.
+- **Reclaim ad banner space** removes the reserved strip from the board, tutorial, initial guide, and cross-hatching lesson.
+- **Disable tracking** limits advertising ID access and disables measurement.
 
 ### X (Twitter)
 - Hide promoted/RTB/Jetfuel timeline items and conversation ads.
