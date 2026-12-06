@@ -800,6 +800,7 @@ val HideLayoutComponents = patch(
 }
 
 internal val hideShowMoreButtonPatch = patch(
+    name = "Hide show more button",
     description = "Hides the expand button under videos in the search results.",
 ) {
     dependsOn(SettingsHook)

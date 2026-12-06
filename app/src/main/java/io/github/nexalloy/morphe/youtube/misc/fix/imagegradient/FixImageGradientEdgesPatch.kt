@@ -23,6 +23,7 @@ private val activeGradient = ThreadLocal<Shader?>()
  * avatar background at the bottom of the feed cards of a newer A/B test.
  */
 internal val fixImageGradientEdgesPatch = patch(
+    name = "<FixImageGradientEdges>",
     description = "Fixes the light edges at the rounded corners of the images with a gradient, such as the feed cards."
 ) {
     val holderField = ::gradientHolderField.field

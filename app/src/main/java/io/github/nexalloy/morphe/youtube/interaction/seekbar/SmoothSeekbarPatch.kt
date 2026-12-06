@@ -19,6 +19,7 @@ import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.patch
 
 val smoothSeekbarPatch = patch(
+    name = "Smooth seekbar",
     description = "Adds an option to move the seekbar progress continuously while the video plays."
 ) {
     dependsOn(SettingsHook, VideoInformationPatch)
