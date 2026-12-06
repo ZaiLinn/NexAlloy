@@ -24,37 +24,24 @@
 | YouTube Music | `com.google.android.apps.youtube.music` | 9.46.51 |
 | Reddit | `com.reddit.frontpage` | 2026.39.1 |
 | Google Photos | `com.google.android.apps.photos` | — |
-| Gmail | `com.google.android.gm` | 2026.11.09.1019722178.Release (fingerprint/unit tests) |
-| Instagram | `com.instagram.android` | 457.0.0.55.73 (anchor verification) |
-| Threads | `com.instagram.barcelona` | 450.0.0.51.78 (anchor verification) |
-| Facebook | `com.facebook.katana` | 588.0.0.42.55 (static/unit tests) |
-| LinkedIn | `com.linkedin.android` | 4.1.1278 (static verification) |
+| Gmail | `com.google.android.gm` | 2026.11.09.1019722178.Release |
+| Instagram | `com.instagram.android` | 457.0.0.55.73 |
+| Threads | `com.instagram.barcelona` | 450.0.0.51.78 |
+| Facebook | `com.facebook.katana` | 588.0.0.42.55 |
+| LinkedIn | `com.linkedin.android` | 4.1.1278 |
 | Reader for SCP Wiki | `ca.vsong.scpreader` | — |
-| IMDb | `com.imdb.mobile` | 9.3.7.109370600 (static) |
-| Wikipedia | `org.wikipedia` | 50619-r-2026-11-18 (static) |
-| Quora | `com.quora.android` | 3.2.47 (static) |
-| Easy Sudoku | `easy.sudoku.puzzle.solver.free` | 5.87.0 (static) |
-| Twitch | `tv.twitch.android.app` | 32.2.0 (native/RN ad bindings) |
-| Pinterest | `com.pinterest` | 14.45.0 (static/fingerprint/unit tests) |
-| Tumblr | `com.tumblr` | 47.3.0.110 (fingerprint/unit tests) |
-| X (Twitter) | `com.twitter.android` | 12.46.1-prod.01 and 12.48.0-prod.01 (fingerprint/unit tests and selected device checks) |
-| Pixiv | `jp.pxv.android` | 6.205.0 (fingerprint/unit tests) |
+| IMDb | `com.imdb.mobile` | 9.3.7.109370600 |
+| Wikipedia | `org.wikipedia` | 50619-r-2026-11-18 |
+| Quora | `com.quora.android` | 3.2.47 |
+| Easy Sudoku | `easy.sudoku.puzzle.solver.free` | 5.87.0 |
+| Twitch | `tv.twitch.android.app` | 32.2.0 |
+| Pinterest | `com.pinterest` | 14.45.0 |
+| Tumblr | `com.tumblr` | 47.3.0.110 |
+| X | `com.twitter.android` | 12.46.1-prod.01 and 12.48.0-prod.01 |
+| Pixiv | `jp.pxv.android` | 6.205.0 |
 
 > [!TIP]
 > The versions above are the validation targets; individual features and server experiments can differ. Facebook 588 has static/fingerprint and unit coverage; legacy 1.27 rules are retained, but older Facebook APKs have not been revalidated. Selected X features were also checked on a connected device. Reddit enables its modern patch set on `2026.30.0` and later; older or unreadable versions fall back to core patches.
-
-## Module settings
-
-**Patch Selection** appears at the top of the module settings, followed by the project description and help. Open an app entry to choose its patches. Each switch saves immediately. The target app loads the selected patches when its process starts, so force stop and reopen that app after changing a switch.
-
-### X downloads and search filtering
-
-- **Filter Chinese posts** controls the home timeline and conversation replies, preserving the opened conversation's root post.
-- **Filter Chinese search results** is a separate switch for **Top**, **Latest** and **Media** searches. Both language filters detect Han characters, including traditional Chinese and Japanese kanji.
-- **Download videos and GIFs** adds media saving: open a GIF and choose **⋮ → Save**, or open a video and choose **⋮ → Download Video**. Files are saved to **`Movies/X`**; X serves GIF media as MP4.
-- Saving uses a direct network stream and Android MediaStore, so the system Download Manager is not required.
-
-In module version **2.0.158**, device checks confirmed Chinese Top-search filtering, retained English results, the reordered settings page, and complete GIF/video files saved without restoring the removed Download Manager. The Home live/Spaces banner fix was checked on 2.0.155. See [compatibility evidence](testing/facebook-twitter-compatibility.json) for test counts, input versions and validation limits.
 
 ## Patches
 
