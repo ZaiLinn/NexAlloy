@@ -33,23 +33,36 @@ android {
     defaultConfig {
         applicationId = "io.github.zailinn.nexalloy"
         targetSdk = 37
+        // Build number that shipped 2.1.0. versionName's minor component counts builds
+        // since then, so this one constant drives both the name and the counter seed.
+        val versionNameBaseline = 170
         // Unbounded build counter, persisted in the gitignored build-number.properties.
-        // Every APK-producing run (assemble*/package*/build) bumps it by one;
-        // versionCode stays monotonically increasing and the versionName minor
-        // component counts builds since 2.1.0 (build 170).
+        // Every APK-producing run (assemble*/package*/build) bumps it by one, so
+        // versionCode increases on this machine. The counter is not version-controlled,
+        // so a fresh clone or `git clean -xdf` starts over from the baseline.
         val bumpFile = rootProject.file("build-number.properties")
         val lastBuildNumber =
             if (bumpFile.exists()) {
                 Properties().apply { bumpFile.inputStream().use { load(it) } }["BUILD_NUMBER"].toString().toInt()
             } else {
-                169
+                // Restarting silently at the baseline would emit a versionCode below
+                // whatever is already installed, which Android rejects as a downgrade
+                // with INSTALL_FAILED_VERSION_DOWNGRADE. Say so instead of shipping an
+                // APK that cannot be installed over the current one.
+                project.logger.warn(
+                    "build-number.properties is missing; seeding the build counter from " +
+                        "the $versionNameBaseline baseline. versionCode will restart at " +
+                        "$versionNameBaseline and may be rejected as a downgrade if a " +
+                        "newer build is already installed."
+                )
+                versionNameBaseline - 1
             }
         val buildsApk = gradle.startParameter.taskNames.any {
             it.contains("assemble") || it.contains("package") || it.endsWith(":build") || it == "build"
         }
         val buildNumber = lastBuildNumber + if (buildsApk) 1 else 0
         versionCode = buildNumber
-        versionName = "2.1.${buildNumber - 170}"
+        versionName = "2.1.${buildNumber - versionNameBaseline}"
         if (buildsApk) {
             bumpFile.writeText("BUILD_NUMBER=$buildNumber\n")
         }
