@@ -24,6 +24,7 @@ import io.github.nexalloy.morphe.shared.misc.downloads.FormatStreamProxy
 import io.github.nexalloy.morphe.shared.misc.downloads.formatStreamInterfacePatch
 import io.github.nexalloy.morphe.shared.misc.litho.context.ConversionContext
 import io.github.nexalloy.morphe.shared.misc.litho.filter.addLithoFilter
+import io.github.nexalloy.morphe.shared.misc.litho.relayout.lithoRelayoutPatch
 import io.github.nexalloy.morphe.shared.misc.request.buildRequestPatch
 import io.github.nexalloy.morphe.shared.misc.request.hookBuildRequest
 import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
@@ -44,6 +45,7 @@ val Downloads = patch(
 ) {
     dependsOn(
         lithoFilterPatch,
+        lithoRelayoutPatch,
         formatStreamInterfacePatch,
         buildRequestPatch,
         plainStreamRequestsPatch,
@@ -57,6 +59,7 @@ val Downloads = patch(
             sorting = PreferenceScreenPreference.Sorting.UNSORTED,
             preferences = setOf(
                 ListPreference("morphe_download_mode"),
+                SwitchPreference("morphe_music_sync_in_app_downloads", summary = true),
                 SwitchPreference("morphe_download_force_4k", summary = true),
                 NonInteractivePreference(
                     "morphe_export_download_folder",
@@ -103,7 +106,7 @@ val Downloads = patch(
             after {
                 val text = it.result as? CharSequence ?: return@after
                 val context = it.args[0] ?: return@after
-                DownloadsPatch.onLithoTextLoaded(ConversionContext(context), text)
+                it.result = DownloadsPatch.onLithoTextLoaded(ConversionContext(context), text)
             }
         }
     }
@@ -357,6 +360,9 @@ val Downloads = patch(
     }
 
     // endregion
+
+    // Sync download status in menus and ask to remove when tapping Download on a saved song.
+    hookInAppDownloadState(::parseMessage, ::hookRegion)
 }
 
 /**

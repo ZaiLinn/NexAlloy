@@ -534,3 +534,197 @@ internal object MusicGeneratedRegistryFingerprint : Fingerprint(
 )
 
 // endregion
+
+// region In-app download state sync.
+
+/**
+ * Constructor of the resolver of the offline video endpoint.
+ */
+internal object MusicOfflineVideoEndpointConstructorFingerprint : Fingerprint(
+    classFingerprint = MusicOfflineVideoEndpointFingerprint,
+    name = "<init>",
+    filters = listOf(
+        opcode(Opcode.RETURN_VOID)
+    )
+)
+
+internal val musicOfflineVideoEndpointCommandDefaultInstance = findFieldDirect {
+    defaultInstance(MusicOfflineVideoEndpointFingerprint().paramTypes.first())
+}
+
+/**
+ * Download controller of songs and videos.
+ */
+internal object MusicTrackActionsControllerFingerprint : Fingerprint(
+    name = "<clinit>",
+    strings = listOf(
+        "com/google/android/apps/youtube/music/offline/actionscontroller/MusicOfflineTrackEntityActionsController"
+    )
+)
+
+/**
+ * Saves a song or video, after reading if it's already saved.
+ */
+internal object MusicSaveTrackFingerprint : Fingerprint(
+    classFingerprint = MusicTrackActionsControllerFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Ljava/lang/String;", "L", "L", "L"),
+    filters = listOf(
+        // Track store of the controller.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
+        // Reads the download state of the track.
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            parameters = listOf("Ljava/lang/String;"),
+            returnType = "Lcom/google/common/util/concurrent/ListenableFuture;",
+            location = MatchAfterImmediately()
+        )
+    )
+)
+
+/**
+ * Constructor of the track store, matched in the class of the track store field.
+ * The track store is created when the first list with download badges is shown.
+ */
+internal object MusicTrackStoreConstructorFingerprint : Fingerprint(
+    definingClass = {
+        MusicSaveTrackFingerprint.instructionMatches.first().instruction.fieldRef!!.type!!.descriptor
+    },
+    name = "<init>",
+    parameters = { listOf("Landroid/content/Context;", "L", "L", "Ljava/util/concurrent/Executor;") },
+    filters = listOf(
+        opcode(Opcode.RETURN_VOID)
+    )
+)
+
+internal val musicTrackStoreReadStateMethod = findMethodDirect {
+    MusicSaveTrackFingerprint.instructionMatches[1].instruction.methodRef!!
+}
+
+/**
+ * Shows the notification of a song or video that finished downloading.
+ */
+internal object MusicDownloadCompletedNotificationFingerprint : Fingerprint(
+    filters = listOf(
+        // If the download failed.
+        methodCall(opcode = Opcode.INVOKE_VIRTUAL, parameters = listOf("L"), returnType = "Z"),
+        // If the download is complete.
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            parameters = listOf("L"),
+            returnType = "Z",
+            location = MatchAfterWithin(5)
+        ),
+        resourceLiteral(ResourceType.STRING, "notification_offline_video_completed")
+    )
+)
+
+internal val musicTrackStoreIsDownloadCompleteMethod = findMethodDirect {
+    MusicDownloadCompletedNotificationFingerprint.instructionMatches[1].instruction.methodRef!!
+}
+
+/**
+ * Shows "Video already saved" when a song or video that is already saved is saved again.
+ */
+internal object MusicVideoAlreadySavedFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Object;"),
+    strings = listOf("PPSV"),
+    filters = listOf(
+        resourceLiteral(ResourceType.STRING, "video_already_added_to_offline"),
+        // Video ID of the save.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = "Ljava/lang/String;")
+    )
+)
+
+internal val musicVideoAlreadySavedVideoIdField = findFieldDirect {
+    MusicVideoAlreadySavedFingerprint.instructionMatches.last().instruction.fieldRef!!
+}
+
+internal val musicVideoAlreadySavedToastMethod = findMethodDirect {
+    val match = MusicVideoAlreadySavedFingerprint.match()
+    val startIndex = match.instructionMatches.first().index
+    match.method.instructions.drop(startIndex + 1).first { ins ->
+        ins.methodRef?.paramTypes?.any { it.descriptor == "I" } == true
+    }.methodRef!!
+}
+
+internal object GlideImageFingerprint : Fingerprint(
+    name = "<init>",
+    strings = listOf("GlideImage")
+)
+
+@SkipTest
+internal object ElementsDrawableNameFingerprint : Fingerprint(
+    returnType = "I",
+    parameters = listOf("Landroid/content/Context;", "L"),
+    strings = listOf("drawable"),
+    filters = listOf(
+        methodCall(
+            parameters = listOf("Landroid/content/Context;", "Ljava/lang/String;", "Ljava/lang/String;"),
+            returnType = "I"
+        )
+    )
+)
+
+internal object ElementsImageTargetFingerprint : Fingerprint(
+    returnType = "Landroid/graphics/drawable/Drawable;",
+    parameters = listOf("Landroid/graphics/drawable/Drawable;", "L", "L"),
+    strings = listOf("Failed to parse PB Image Processor Extension in ImageProcessorExtensionResolver."),
+    filters = listOf(
+        methodCall(smali = "Landroid/graphics/drawable/Drawable;->setAutoMirrored(Z)V")
+    )
+)
+
+internal val elementsSourceResourceIdMethod = findMethodDirect {
+    val sourceTypeDescriptor = ElementsImageTargetFingerprint().paramTypes[1].descriptor
+    val namedResourceMethods = ElementsDrawableNameFingerprint.matchAll().map { it.method }
+    val namedDescriptors = namedResourceMethods.map { it.descriptor }.toSet()
+    val drawableLookupClasses = namedResourceMethods.mapNotNull { it.declaredClass }
+        .distinctBy { it.descriptor }
+    drawableLookupClasses.flatMap { it.methods }.single { method ->
+        method.returnType?.descriptor == "I" &&
+            method.paramTypes.size == 2 &&
+            method.paramTypes[0].descriptor == "Landroid/content/Context;" &&
+            method.paramTypes[1].descriptor == sourceTypeDescriptor &&
+            method.invokes.any { call -> call.descriptor in namedDescriptors }
+    }
+}
+
+internal val elementsGlideImageConverterMethod = findMethodDirect {
+    val glideInit = GlideImageFingerprint()
+    val glideClassDescriptor = glideInit.declaredClass!!.descriptor
+    val sourceTypeDescriptor = ElementsImageTargetFingerprint().paramTypes[1].descriptor
+    findMethod {
+        matcher {
+            addInvoke {
+                descriptor = glideInit.descriptor
+            }
+        }
+    }.single { caller ->
+        caller.returnType?.descriptor?.startsWith("L") == true && caller.instructions.any { ins ->
+            ins.opcode == Opcode.IPUT_OBJECT.opCode &&
+                ins.fieldRef?.declaredClass?.descriptor == glideClassDescriptor &&
+                ins.fieldRef?.type?.descriptor == sourceTypeDescriptor
+        }
+    }
+}
+
+internal val elementsGlideImageSourceField = findFieldDirect {
+    val glideClassDescriptor = GlideImageFingerprint().declaredClass!!.descriptor
+    val sourceTypeDescriptor = ElementsImageTargetFingerprint().paramTypes[1].descriptor
+    elementsGlideImageConverterMethod().instructions.last { ins ->
+        ins.opcode == Opcode.IPUT_OBJECT.opCode &&
+            ins.fieldRef?.declaredClass?.descriptor == glideClassDescriptor &&
+            ins.fieldRef?.type?.descriptor == sourceTypeDescriptor
+    }.fieldRef!!
+}
+
+internal val elementsAndroidContextField = findFieldDirect {
+    elementsGlideImageConverterMethod().paramTypes.first().fields.single {
+        it.type.descriptor == "Landroid/content/Context;"
+    }
+}
+
+// endregion
