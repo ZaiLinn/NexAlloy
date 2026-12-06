@@ -46,23 +46,13 @@ val SettingsHook = patch(
         }
     }
 
-    // Add an "About" preference to the top.
-    preferences += NonInteractivePreference(
-        key = "morphe_settings_music_screen_00_about",
-        summaryKey = null,
-        icon = "@drawable/morphe_settings_screen_00_about",
-        iconBold = "@drawable/morphe_settings_screen_00_about_bold",
-        layout = "@layout/morphe_preference_with_icon",
-        tag = MorpheAboutPreference::class.java,
-        selectable = true
-    )
-
     PreferenceScreen.GENERAL.addPreferences(
         SwitchPreference("morphe_settings_search_history"),
 //        SwitchPreference("morphe_show_menu_icons")
     )
 
     PreferenceScreen.MISC.addPreferences(
+        SwitchPreference("morphe_settings_search_bar", summary = true),
         // TODO Patch update notices need the upstream lifecycle and release channel integration.
         // ListPreference("morphe_patches_update_notice"),
         noTitleUnsortedPreferenceCategory(
@@ -85,6 +75,8 @@ val SettingsHook = patch(
             tag = ImportExportPreference::class.java,
         )
     )
+
+    PreferenceScreen.addAboutPreference(PreferenceScreen.MISCELLANEOUS)
 
     val superOnCreateMethod =
         Activity::class.java.getDeclaredMethod("onCreate", Bundle::class.java)
@@ -133,7 +125,7 @@ val SettingsHook = patch(
     PreferenceScreen.close()
 }
 
-object PreferenceScreen : BasePreferenceScreen() {
+object PreferenceScreen : BasePreferenceScreen(rootScreenLayout = "@layout/morphe_preference_with_icon") {
     private val miniplayerPreferences = mutableSetOf<BasePreference>()
     fun addMiniplayerPreferences(vararg preferences: BasePreference) {
         if (miniplayerPreferences.isEmpty()) {
@@ -145,43 +137,50 @@ object PreferenceScreen : BasePreferenceScreen() {
         miniplayerPreferences.addAll(preferences)
     }
 
+    // Groups and the screens of a group are shown in the order they are declared.
+    // If no preferences are added to a screen, the screen will not be added to the settings.
+    private val CONTENT = Group("morphe_settings_group_content")
+    private val PLAYBACK = Group("morphe_settings_group_playback")
+    private val APP = Group("morphe_settings_group_app")
+    val MISCELLANEOUS = Group("morphe_settings_group_miscellaneous", titleKey = "morphe_misc_screen_title")
+
     val ADS = Screen(
         key = "morphe_settings_music_screen_01_ads",
         summaryKey = null,
         icon = "@drawable/morphe_settings_screen_01_ads",
         iconBold = "@drawable/morphe_settings_screen_01_ads_bold",
-        layout = "@layout/morphe_preference_with_icon"
+        group = CONTENT,
     )
     val FEED = Screen(
         key = "morphe_settings_music_screen_02_feed",
         summaryKey = null,
         icon = "@drawable/morphe_settings_screen_03_feed",
         iconBold = "@drawable/morphe_settings_screen_03_feed_bold",
-        layout = "@layout/morphe_preference_with_icon"
-    )
-    val GENERAL = Screen(
-        key = "morphe_settings_music_screen_03_general",
-        summaryKey = null,
-        icon = "@drawable/morphe_settings_screen_04_general",
-        iconBold = "@drawable/morphe_settings_screen_04_general_bold",
-        layout = "@layout/morphe_preference_with_icon"
+        group = CONTENT,
     )
     val PLAYER = Screen(
         key = "morphe_settings_music_screen_06_player",
         summaryKey = null,
         icon = "@drawable/morphe_settings_screen_05_player",
         iconBold = "@drawable/morphe_settings_screen_05_player_bold",
-        layout = "@layout/morphe_preference_with_icon"
+        group = PLAYBACK,
+    )
+    val GENERAL = Screen(
+        key = "morphe_settings_music_screen_03_general",
+        summaryKey = null,
+        icon = "@drawable/morphe_settings_screen_04_general",
+        iconBold = "@drawable/morphe_settings_screen_04_general_bold",
+        group = APP,
     )
     val MISC = Screen(
         key = "morphe_settings_music_screen_05_misc",
         summaryKey = null,
         icon = "@drawable/morphe_settings_screen_11_misc",
         iconBold = "@drawable/morphe_settings_screen_11_misc_bold",
-        layout = "@layout/morphe_preference_with_icon"
+        group = MISCELLANEOUS,
     )
 
-    override fun commit(screen: PreferenceScreenPreference) {
-        preferences += screen
+    override fun commit(preference: BasePreference) {
+        preferences += preference
     }
 }

@@ -48,6 +48,7 @@ val hideLayoutComponentsPatch = patch(
     dependsOn(lithoFilterPatch)
 
     PreferenceScreen.FEED.addPreferences(
+        SwitchPreference("morphe_music_hide_ask_for_music_shelf"),
         SwitchPreference(
             "morphe_music_hide_podcast_episode_download_button",
             titleKey = "morphe_music_hide_download_button_title",
@@ -166,6 +167,14 @@ val hideLayoutComponentsPatch = patch(
             LayoutComponentsFilter.hideFilterBar(it.result as View)
         }
     })
+
+    // Pull to refresh restores the height of the hidden filter bar, which leaves an empty space.
+    ChipCloudSetHeightFingerprint.hookMethod {
+        before {
+            val height = it.args[0] as? Int ?: return@before
+            it.args[0] = LayoutComponentsFilter.getFilterBarHeight(height)
+        }
+    }
 
     // endregion
 

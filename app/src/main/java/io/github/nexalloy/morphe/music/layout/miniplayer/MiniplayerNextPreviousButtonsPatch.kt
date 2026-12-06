@@ -32,6 +32,8 @@ import de.robv.android.xposed.XC_MethodHook
 import io.github.nexalloy.ScopedHook
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.music.misc.mediasession.addSetMetadataWithSessionHook
+import io.github.nexalloy.morphe.music.misc.mediasession.mediaSessionHookPatch
 import io.github.nexalloy.morphe.music.misc.playservice.is_9_28_or_greater
 import io.github.nexalloy.morphe.music.misc.playservice.versionCheckPatch
 import io.github.nexalloy.morphe.music.misc.settings.PreferenceScreen
@@ -159,12 +161,18 @@ val miniplayerPreviousNextButtonsPatch = patch(
     name = "Miniplayer previous and next buttons",
     description = "Adds options to show previous and next track buttons in the miniplayer.",
 ) {
-    dependsOn(versionCheckPatch)
+    dependsOn(versionCheckPatch, mediaSessionHookPatch)
 
     PreferenceScreen.addMiniplayerPreferences(
         SwitchPreference("morphe_music_miniplayer_next_button"),
         SwitchPreference("morphe_music_miniplayer_previous_button"),
     )
+
+    // The buttons skip through YouTube Music's own media session. A media key event
+    // would go to whichever app last played audio.
+    addSetMetadataWithSessionHook { session, metadata ->
+        MiniplayerPreviousNextButtonsPatch.onSetMetadata(session, metadata)
+    }
 
     fun failClosed(hook: String, block: () -> Unit) {
         runCatching(block).onFailure {

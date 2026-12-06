@@ -12,6 +12,7 @@ package io.github.nexalloy.morphe.music.layout.hide.general
 
 import io.github.nexalloy.AllowAbstract
 import io.github.nexalloy.SkipTest
+import io.github.nexalloy.morphe.AccessFlags
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterImmediately
 import io.github.nexalloy.morphe.InstructionLocation.MatchAfterWithin
@@ -44,6 +45,25 @@ internal object ChipCloudFingerprint : Fingerprint(
         opcode(Opcode.CONST_4, location = MatchAfterImmediately()),
         opcode(Opcode.INVOKE_STATIC, location = MatchAfterImmediately()),
         opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately())
+    )
+)
+
+/**
+ * Sets the height of the chip cloud layout. Pull to refresh calls this with wrap content.
+ */
+internal object ChipCloudSetHeightFingerprint : Fingerprint(
+    classFingerprint = ChipCloudFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("I"),
+    filters = listOf(
+        methodCall(definingClass = "Landroid/widget/RelativeLayout;", name = "getLayoutParams"),
+        fieldAccess(
+            opcode = Opcode.IPUT,
+            definingClass = "Landroid/view/ViewGroup\$LayoutParams;",
+            name = "height"
+        ),
+        methodCall(definingClass = "Landroid/widget/RelativeLayout;", name = "setLayoutParams")
     )
 )
 

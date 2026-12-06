@@ -36,10 +36,12 @@ import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.music.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.music.shared.MusicActivityOnCreateFingerprint
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
+import io.github.nexalloy.morphe.shared.misc.settings.preference.InputType
 import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.NonInteractivePreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
+import io.github.nexalloy.morphe.shared.misc.settings.preference.TextPreference
 import io.github.nexalloy.morphe.shared.misc.spoof.plainStreamRequestsPatch
 import io.github.nexalloy.patch
 import java.io.OutputStream
@@ -208,7 +210,17 @@ val spoofVideoStreamsPatch = patch(
                     tag = SpoofVideoStreamsWebsiteSignInPreference::class.java,
                     selectable = true
                 ),
-                SwitchPreference("morphe_spoof_video_streams_player_js_quack", summary = true)
+                SwitchPreference("morphe_spoof_video_streams_player_js_quack", summary = true),
+                TextPreference(
+                    "morphe_spoof_video_streams_player_js_scriptlets",
+                    inputType = InputType.TEXT_MULTI_LINE,
+                    hintKey = "morphe_spoof_video_streams_player_js_scriptlets_hint"
+                ),
+                TextPreference(
+                    "morphe_spoof_video_streams_website_scriptlets",
+                    inputType = InputType.TEXT_MULTI_LINE,
+                    hintKey = "morphe_spoof_video_streams_website_scriptlets_hint"
+                )
             )
         )
     )

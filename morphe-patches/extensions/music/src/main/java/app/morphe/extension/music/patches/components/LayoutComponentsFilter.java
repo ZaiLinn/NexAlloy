@@ -99,6 +99,7 @@ public final class LayoutComponentsFilter extends Filter {
         );
 
         addPathCallbacks(
+                new StringFilterGroup(Settings.HIDE_ASK_FOR_MUSIC_SHELF, "music_suggestion_card_carousel.e"),
                 downloadButton,
                 exploreShelf,
                 gridShelves,
@@ -160,8 +161,15 @@ public final class LayoutComponentsFilter extends Filter {
     /**
      * Injection point.
      */
+    public static int getFilterBarHeight(int height) {
+        return Settings.HIDE_FILTER_BAR.get() ? 0 : height;
+    }
+
+    /**
+     * Injection point.
+     */
     public static void hideNewButton(View view) {
-        Utils.hideViewBy0dpUnderCondition(Settings.HIDE_NEW_BUTTON, view);
+        Utils.hideViewByRemovingFromParentUnderCondition(Settings.HIDE_NEW_BUTTON, view);
     }
 
     /**
