@@ -121,9 +121,11 @@ internal val aiStoryAccessors = findMethodListDirect {
     findMethod { matcher { declaredClass(GEN_AI_TRANSPARENCY_PLUGIN) } }
         .flatMap { it.invokes }
         .filter {
+            // DexKit's returnTypeName is dotted (e.g. "X.04I3"), not a descriptor,
+            // so test returnType.descriptor for object types.
             it.declaredClassName == GRAPHQL_STORY && it.paramCount == 0 &&
-                it.returnTypeName.startsWith("L") && !it.returnTypeName.startsWith("Ljava/") &&
-                !it.isConstructor
+                it.returnType?.descriptor?.startsWith("L") == true &&
+                !it.returnTypeName.startsWith("java.") && !it.isConstructor
         }.distinctBy { it.descriptor }
 }
 
