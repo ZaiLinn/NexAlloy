@@ -529,3 +529,55 @@ private fun interfaceClosureOf(type: ClassData): List<ClassData> {
     visit(type)
     return closure
 }
+
+internal object AudioVideoNativeToggleFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(definingClass = "this", parameters = listOf(), returnType = "Z"),
+        string("Failed to update user last selected audio"),
+    ),
+)
+
+internal val nativeAudioVideoSwitchAllowed = findMethodDirect {
+    AudioVideoNativeToggleFingerprint.instructionMatches.first().instruction.methodRef!!
+}
+
+internal object AudioVideoUnavailableFingerprint : Fingerprint(
+    classFingerprint = AudioVideoNativeToggleFingerprint,
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(io.github.nexalloy.morphe.resourceLiteral(
+        io.github.nexalloy.morphe.ResourceType.STRING, "av_switch_video_unavailable",
+    )),
+)
+
+private const val AUDIO_VIDEO_SWITCH_VIEW =
+    "Lcom/google/android/apps/youtube/music/player/audiovideoswitcher/ui/AudioVideoSwitcherToggleView;"
+
+internal object AudioVideoSwitchViewOnFinishInflateFingerprint : Fingerprint(
+    definingClass = AUDIO_VIDEO_SWITCH_VIEW,
+    name = "onFinishInflate",
+    returnType = "V",
+    parameters = listOf(),
+)
+
+internal object AudioVideoSwitchSetAvailableFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Z"),
+    filters = listOf(
+        methodCall(definingClass = AUDIO_VIDEO_SWITCH_VIEW, name = "setAlpha", parameters = listOf("F"), returnType = "V"),
+        fieldAccess(opcode = Opcode.IPUT_BOOLEAN, definingClass = AUDIO_VIDEO_SWITCH_VIEW, type = "Z"),
+    ),
+)
+
+internal val audioVideoMediaTransportCallbacks = findMethodListDirect {
+    listOf("onPlay", "onPause", "onSeekTo").flatMap { name ->
+        Fingerprint(
+            superclass = "Landroid/media/session/MediaSession\$Callback;",
+            name = name,
+            returnType = "V",
+            parameters = if (name == "onSeekTo") listOf("J") else listOf(),
+        ).matchAll().map { it.method }
+    }
+}

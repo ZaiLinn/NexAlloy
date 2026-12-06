@@ -213,3 +213,33 @@ internal object MusicCloseAudioEffectSessionFingerprint : Fingerprint(
         methodCall(smali = "Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;)V")
     )
 )
+
+internal object MusicMedialibSeekFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("J", "L"),
+    strings = listOf("MedialibPlayer.seekTo(positionMillis=%d)"),
+)
+
+internal object MusicCrossfadeTimeBarTouchFingerprint : Fingerprint(
+    definingClass = {
+        getClassData("com.google.android.apps.youtube.music.watchpage.MusicPlaybackControlsTimeBar")!!
+            .superClass!!.descriptor
+    },
+    name = "onTouchEvent",
+    returnType = "Z",
+    parameters = listOf("Landroid/view/MotionEvent;"),
+)
+
+internal object MusicCastButtonClickFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/libraries/youtube/mdx/mediaroute/MdxMediaRouteButton;",
+    name = "performClick",
+    returnType = "Z",
+    parameters = emptyList(),
+)
+
+internal object MusicCrossfadeExoSeekFingerprint : Fingerprint(
+    definingClass = { MusicExoPlayerImplFingerprint().declaredClass!!.superClass!!.descriptor },
+    returnType = { "V" },
+    parameters = { listOf("J") },
+    filters = listOf(methodCall(definingClass = "this", parameters = listOf("I", "J", "Z"), returnType = "V")),
+)

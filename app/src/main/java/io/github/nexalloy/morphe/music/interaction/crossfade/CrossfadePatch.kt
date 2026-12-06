@@ -2,7 +2,9 @@ package io.github.nexalloy.morphe.music.interaction.crossfade
 
 import android.content.Context
 import android.content.Intent
+import android.view.MotionEvent
 import android.view.Surface
+import android.view.View
 import app.morphe.extension.music.settings.Settings
 import app.morphe.extension.music.settings.preference.CrossfadeCurvePreference
 import app.morphe.extension.music.settings.preference.CrossfadeEnabledPreference
@@ -52,6 +54,11 @@ val Crossfade = patch(
                 SwitchPreference("morphe_music_crossfade_on_skip", summary = true),
                 SwitchPreference("morphe_music_crossfade_on_auto_advance", summary = true),
                 SwitchPreference("morphe_music_crossfade_session_control", summary = true),
+                SwitchPreference("morphe_music_crossfade_on_seek", summary = true),
+                ListPreference("morphe_music_crossfade_seek_duration"),
+                SwitchPreference("morphe_music_crossfade_pause_fade", summary = true),
+                SwitchPreference("morphe_music_crossfade_resume_fade", summary = true),
+                ListPreference("morphe_music_crossfade_pause_fade_duration"),
                 screenInfoPreferenceCategory(
                     key = "morphe_music_crossfade_about",
                     preferences = setOf(
@@ -65,17 +72,14 @@ val Crossfade = patch(
         )
     )
 
-    // The extension reads its enabled flag once at class load, and changing the
-    // setting restarts the app, so match that snapshot and install nothing when
-    // the crossfade is off or unavailable. The player lifecycle hooks below run
-    // per track change and a no-op hook still pays the dispatch cost.
-    val crossfadeEnabled = runCatching {
-        Settings.CROSSFADE_ENABLED.get() && Settings.CROSSFADE_ENABLED.isAvailable()
+    // Pause and resume fades also work with regular streaming and can be
+    // enabled independently of dual-player crossfade.
+    val playerFadesEnabled = runCatching {
+        Settings.CROSSFADE_ENABLED.get() || Settings.CROSSFADE_PAUSE_FADE.get() ||
+            Settings.CROSSFADE_RESUME_FADE.get()
     }.getOrDefault(false)
 
-    // The extension requires a spoofed stream client without SABR, so without
-    // the stream spoofing feature of the app the crossfade stays off.
-    if (!crossfadeEnabled || !is_9_19_or_greater) return@patch
+    if (!playerFadesEnabled || !is_9_19_or_greater) return@patch
 
     val runtime = runCatching { buildCrossfadeRuntime() }.getOrElse { error ->
         Logger.printException({ "Crossfade player structure not found, hooks skipped" }, error)
@@ -103,7 +107,30 @@ val Crossfade = patch(
     }
 
     MusicPauseVideoFingerprint.hookMethod {
-        before { CrossfadeExtension.onPauseVideo() }
+        before {
+            if (CrossfadeExtension.onBeforePauseVideo(runtime.wrapMedialibPlayer(it.thisObject), it.args[0] as Int)) {
+                it.result = null
+            }
+        }
+    }
+
+    hookRegion("seek transition") {
+        MusicMedialibSeekFingerprint.hookMethod {
+            before { CrossfadeExtension.onBeforeSeekTo(runtime.wrapMedialibPlayer(it.thisObject), it.args[0] as Long) }
+        }
+        MusicCrossfadeTimeBarTouchFingerprint.hookMethod {
+            before { CrossfadeExtension.onTimeBarTouch(it.thisObject as View, it.args[0] as MotionEvent) }
+        }
+    }
+
+    hookRegion("cast disclaimer") {
+        MusicCastButtonClickFingerprint.hookMethod {
+            before {
+                if (CrossfadeExtension.onCastButtonClick(it.thisObject as View)) {
+                    it.result = true
+                }
+            }
+        }
     }
 
     MusicPlayVideoFingerprint.hookMethod {
@@ -182,7 +209,10 @@ val Crossfade = patch(
     // Playback goes on in the foreground service, so neither the monitor nor a
     // running crossfade is stopped here (#1311, #1442).
     hookRegion("activity lifecycle") {
-        val activityClass = YOUTUBE_MUSIC_MAIN_ACTIVITY_CLASS_TYPE.findClass(classLoader)
+        // The constant is a type descriptor, which findClass cannot resolve.
+        val activityClass = YOUTUBE_MUSIC_MAIN_ACTIVITY_CLASS_TYPE
+            .removePrefix("L").removeSuffix(";").replace('/', '.')
+            .findClass(classLoader)
         for ((methodName, extensionMethod) in listOf(
             "onStart" to { CrossfadeExtension.onActivityStart() },
             "onStop" to { CrossfadeExtension.onActivityStop() },
@@ -356,6 +386,8 @@ private fun io.github.nexalloy.PatchExecutor.buildCrossfadeRuntime(): CrossfadeR
         durationMethod = ::crossfadeDurationMethod.method,
         setVolumeMethod = methodInHierarchy(exoPlayerImplClass, setVolumeName, Float::class.java),
         setPlayWhenReadyMethod = methodInHierarchy(exoPlayerImplClass, setPlayWhenReadyName, Boolean::class.java),
+        seekMethod = MusicCrossfadeExoSeekFingerprint.method,
+        pauseMethod = MusicPauseVideoFingerprint.method,
         setVideoSurfaceMethod = methodInHierarchy(exoPlayerImplClass, setVideoSurfaceName, Surface::class.java),
         releaseMethod = methodInHierarchy(exoPlayerImplClass, releaseName),
         releaseRunnableClass = releaseRunnableClass,

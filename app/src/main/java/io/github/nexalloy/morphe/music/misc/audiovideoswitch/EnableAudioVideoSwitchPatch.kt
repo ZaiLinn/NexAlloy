@@ -2,11 +2,23 @@ package io.github.nexalloy.morphe.music.misc.audiovideoswitch
 
 import android.content.SharedPreferences
 import android.view.View
+import de.robv.android.xposed.XposedHelpers
 import app.morphe.extension.music.patches.AutoSongVersionPatch
 import app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch
 import app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.QueueAccess
 import app.morphe.extension.shared.Logger
-import io.github.nexalloy.MethodHookParam
+import app.morphe.extension.music.shared.AudioVideoModeAccess
+import io.github.nexalloy.createProxy
+import io.github.nexalloy.morphe.music.interaction.crossfade.MusicAudioVideoToggleFingerprint
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeBroadcasterField
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeIsAudioModeMethod
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeSetStateMethod
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeSilentSetMethod
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeStateGetter
+import io.github.nexalloy.morphe.music.interaction.crossfade.crossfadeStateProviderField
+import io.github.nexalloy.morphe.music.misc.mediasession.addSetMetadataWithSessionHook
+import io.github.nexalloy.morphe.music.misc.mediasession.mediaSessionHookPatch
+import io.github.nexalloy.scopedHook
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.music.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.music.video.information.musicVideoInformationPatch
@@ -16,6 +28,7 @@ import io.github.nexalloy.morphe.music.video.playerresponse.addPlayerResponseMet
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
 import io.github.nexalloy.patch
+import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -39,11 +52,14 @@ val enableAudioVideoSwitchPatch = patch(
         // remembers the album of the player response.
         musicVideoInformationPatch,
         PlayerResponseMethodHook,
+        mediaSessionHookPatch,
     )
 
     PreferenceScreen.PLAYER.addPreferences(
         noTitleUnsortedPreferenceCategory(
             SwitchPreference("morphe_music_enable_audio_video_switch", summary = true),
+            SwitchPreference("morphe_music_background_audio_video_search", summary = true),
+            SwitchPreference("morphe_music_background_audio_video_wifi_only", summary = true),
             SwitchPreference("morphe_music_auto_song_version", summary = true),
         )
     )
@@ -97,9 +113,9 @@ val enableAudioVideoSwitchPatch = patch(
             ::queueManagerConstructor.constructor.hookMethod {
                 after { param ->
                     if (param.hasThrowable() || param.thisObject == null) return@after
-                    EnableAudioVideoSwitchPatch.capture(
-                        MusicQueueAccess(param.thisObject!!, bridge)
-                    )
+                    val manager = param.thisObject ?: return@after
+                    val access = manager.createProxy { reference -> MusicQueueAccess(reference, bridge) }
+                    EnableAudioVideoSwitchPatch.capture(access)
                 }
             }
         }
@@ -107,24 +123,71 @@ val enableAudioVideoSwitchPatch = patch(
 
     // endregion
 
-    // region Audio/video switch pill.
+    hookRegion("audio/video mode") {
+        val provider = ::crossfadeStateProviderField.field.apply { isAccessible = true }
+        val getMode = ::crossfadeStateGetter.method.apply { isAccessible = true }
+        val isAudio = ::crossfadeIsAudioModeMethod.method.apply { isAccessible = true }
+        val setMode = ::crossfadeSetStateMethod.method.apply { isAccessible = true }
+        val broadcaster = ::crossfadeBroadcasterField.field.apply { isAccessible = true }
+        val silent = runCatching { ::crossfadeSilentSetMethod.method.apply { isAccessible = true } }.getOrNull()
+        val native = ::nativeAudioVideoSwitchAllowed.method.apply { isAccessible = true }
+        val modes = getMode.returnType.enumConstants
+        val audio = modes[0]
+        val video = modes[1]
 
-    // Attaches the touch interceptor of the extension to the pill container every place the app
-    // looks the pill up from. The upstream injects a call after each lookup with the found view.
-    hookRegion("pill container") {
-        val receiverFields = ::audioVideoSwitchPillReceiverFields.fieldList
-        ::audioVideoSwitchPillContainerMethods.dexMethodList.forEach { dexMethod ->
-            dexMethod.toMember().hookMethod {
-                after { param ->
-                    if (param.hasThrowable()) return@after
-                    val pill = resolvePillView(param, receiverFields) ?: return@after
-                    EnableAudioVideoSwitchPatch.installAudioVideoSwitchInterceptor(pill)
+        val adapterKey = "nexalloyAudioVideoMode"
+        fun bridge(host: Any): AudioVideoModeAccess {
+            (XposedHelpers.getAdditionalInstanceField(host, adapterKey) as? AudioVideoModeAccess)?.let { return it }
+            val reference = WeakReference(host)
+            return object : AudioVideoModeAccess, EnableAudioVideoSwitchPatch.SwitchAccess {
+                private fun hostObject() = checkNotNull(reference.get())
+                private fun stateProvider() = provider.get(hostObject())
+                override fun patch_canSwitchNatively() = native.invoke(hostObject()) as Boolean
+                override fun patch_isAudioMode() = isAudio.invoke(null, getMode.invoke(stateProvider())) as Boolean
+                override fun patch_forceAudioModeSilent() = setSilent(audio)
+                override fun patch_restoreVideoModeSilent() = setSilent(video)
+                override fun patch_setAudioMode() { setMode.invoke(stateProvider(), audio) }
+                override fun patch_restoreVideoMode() { setMode.invoke(stateProvider(), video) }
+                private fun setSilent(mode: Any) {
+                    silent?.invoke(broadcaster.get(stateProvider()), mode)
                 }
+            }.also { XposedHelpers.setAdditionalInstanceField(host, adapterKey, it) }
+        }
+
+        MusicAudioVideoToggleFingerprint.hookMethod {
+            before {
+                if (EnableAudioVideoSwitchPatch.onSwitchClicked(bridge(it.thisObject))) it.result = null
+            }
+        }
+        AudioVideoUnavailableFingerprint.hookMethod {
+            before {
+                if (EnableAudioVideoSwitchPatch.onSwitchUnavailable(bridge(it.thisObject))) it.result = null
             }
         }
     }
 
-    // endregion
+    hookRegion("background search indicator") {
+        AudioVideoSwitchViewOnFinishInflateFingerprint.hookMethod {
+            after {
+                if (!it.hasThrowable()) EnableAudioVideoSwitchPatch.onSwitchViewInflated(it.thisObject as View)
+            }
+        }
+        val switchView = AudioVideoSwitchViewOnFinishInflateFingerprint.declaredClass
+        val setAlpha = View::class.java.getMethod("setAlpha", Float::class.javaPrimitiveType)
+        AudioVideoSwitchSetAvailableFingerprint.hookMethod(scopedHook(setAlpha) {
+            before {
+                if (switchView.isInstance(it.thisObject) && EnableAudioVideoSwitchPatch.isSwitchAvailable(false)) {
+                    it.args[0] = 1f
+                }
+            }
+        })
+    }
+    addSetMetadataWithSessionHook(EnableAudioVideoSwitchPatch::setMediaSession)
+    hookRegion("media transport") {
+        ::audioVideoMediaTransportCallbacks.dexMethodList.forEach { method ->
+            method.hookMethod { before { EnableAudioVideoSwitchPatch.onTransportCommand() } }
+        }
+    }
 
     // region Song version replacement.
 
@@ -147,41 +210,6 @@ val enableAudioVideoSwitchPatch = patch(
 
     // endregion
 }
-
-/**
- * Finds the audio/video switch pill container a pill lookup reads its receiver from, the same
- * view the upstream passes to the interceptor:
- *  - The enclosing view itself, when the lookup happens inside a view (`Lhyo;-><init>`).
- *  - The instance field the lookup reads its receiver from, when it belongs to the enclosing
- *    object (WatchFragment.`A`).
- *  - The first view parameter, from which the app looks the full player page up and the pill
- *    inside it (`Ljsi;-><init>`).
- */
-private fun resolvePillView(param: MethodHookParam, receiverFields: List<Field>): View? = runCatching {
-    val pillId = AUDIO_VIDEO_SWITCH_PILL_CONTAINER_ID.toInt()
-
-    (param.thisObject as? View)?.let { view ->
-        return@runCatching view.findViewById<View>(pillId)
-    }
-
-    // The receiver fields are shared by every pill lookup, so the field of this object is the
-    // receiver of this lookup. The view parameters of a lookup with a field receiver, such as
-    // the fragment parent container, are not the lookup receiver.
-    receiverFields.singleOrNull()
-        ?.takeIf { it.declaringClass.isInstance(param.thisObject) }
-        ?.get(param.thisObject)
-        ?.let { receiver ->
-            return@runCatching (receiver as? View)?.findViewById<View>(pillId)
-        }
-
-    (param.args.firstOrNull { it is View } as? View)?.let { root ->
-        // The app looks the player page up from the root, and the pill inside the page.
-        val page = root.findViewById<View>(PLAYER_PAGE_ID.toInt()) ?: return@runCatching null
-        return@runCatching page.findViewById<View>(pillId)
-    }
-
-    null
-}.getOrNull()
 
 /**
  * The queue members the bridge calls, resolved once at patch time.
@@ -212,9 +240,10 @@ private class QueueMembers(
  * so the bridge never changes what the host's own code observes.
  */
 private class MusicQueueAccess(
-    private val manager: Any,
+    private val managerRef: WeakReference<Any>,
     private val members: QueueMembers,
 ) : QueueAccess {
+    private val manager: Any get() = checkNotNull(managerRef.get())
 
     private val storage: Any
         get() = members.storageField.get(manager)

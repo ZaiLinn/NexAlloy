@@ -67,6 +67,8 @@ internal class CrossfadeRuntime internal constructor(
     private val setVolumeMethod: Method,
     private val setPlayWhenReadyMethod: Method,
     private val setVideoSurfaceMethod: Method,
+    private val seekMethod: Method,
+    private val pauseMethod: Method,
     private val releaseMethod: Method,
     val releaseRunnableClass: Class<*>?,
     val releaseRunnableReceiverField: Field?,
@@ -104,7 +106,7 @@ internal class CrossfadeRuntime internal constructor(
         releaseRunnableReceiverField?.isAccessible = true
         for (method in listOf(
             factoryMethod, listenerSetRemoveMethod, currentPositionMethod, durationMethod,
-            setVolumeMethod, setPlayWhenReadyMethod, setVideoSurfaceMethod, releaseMethod,
+            setVolumeMethod, setPlayWhenReadyMethod, setVideoSurfaceMethod, releaseMethod, seekMethod, pauseMethod,
             playNextInQueueMethod, loadVideoMethod, getStateMethod, isAudioModeMethod,
             setStateMethod
         )) method.isAccessible = true
@@ -180,6 +182,10 @@ internal class CrossfadeRuntime internal constructor(
 
         override fun patch_playNextInQueue() {
             runtime.playNextInQueueMethod.invoke(runtime.get(hostRef))
+        }
+
+        override fun patch_pauseVideo(reason: Int) {
+            runtime.pauseMethod.invoke(runtime.get(hostRef), reason)
         }
 
         override fun patch_loadVideoWith(descriptor: Any) {
@@ -346,6 +352,10 @@ internal class CrossfadeRuntime internal constructor(
 
         override fun patch_setPlayWhenReady(play: Boolean) {
             runtime.setPlayWhenReadyMethod.invoke(host, play)
+        }
+
+        override fun patch_seekTo(positionMs: Long) {
+            runtime.seekMethod.invoke(host, positionMs)
         }
 
         override fun patch_setVideoSurface(surface: Surface?) {
