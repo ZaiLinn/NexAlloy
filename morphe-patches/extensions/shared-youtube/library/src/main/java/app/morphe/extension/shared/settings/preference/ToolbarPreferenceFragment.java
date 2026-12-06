@@ -72,9 +72,9 @@ public class ToolbarPreferenceFragment extends AbstractPreferenceFragment {
     /**
      * Sets toolbar for all nested preference screens.
      */
-    protected void setPreferenceScreenToolbar(PreferenceScreen parentScreen) {
-        for (int i = 0, count = parentScreen.getPreferenceCount(); i < count; i++) {
-            Preference childPreference = parentScreen.getPreference(i);
+    protected void setPreferenceScreenToolbar(PreferenceGroup parentGroup) {
+        for (int i = 0, count = parentGroup.getPreferenceCount(); i < count; i++) {
+            Preference childPreference = parentGroup.getPreference(i);
             setPreferenceIconColor(childPreference);
 
             if (childPreference instanceof PreferenceScreen) {
@@ -154,6 +154,9 @@ public class ToolbarPreferenceFragment extends AbstractPreferenceFragment {
                             return false;
                         }
                 );
+            } else if (childPreference instanceof PreferenceGroup childGroup) {
+                // Screens can be inside a category, such as the sections of the main screen.
+                setPreferenceScreenToolbar(childGroup);
             }
         }
     }

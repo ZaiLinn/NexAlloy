@@ -22,6 +22,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.StringTrieSearch;
@@ -30,6 +31,11 @@ import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 
 @SuppressWarnings("unused")
 public final class LithoFilterPatch {
+    private static volatile Consumer<Object> filteredListItemMarker = item -> {};
+
+    public static void setFilteredListItemMarker(Consumer<Object> marker) {
+        filteredListItemMarker = marker;
+    }
 
     /**
      * What {@link SharedYouTubeSettings#DEBUG_LITHO} logs of each Litho component.
@@ -382,13 +388,7 @@ public final class LithoFilterPatch {
                 } else {
                     filteredCount.incrementAndGet();
                 }
-                // The root component of the element, such as 'identifier|CellType|',
-                // means that the whole element is hidden.
-                final int identifierLength = identifier.length();
-                if (pathBuilder.length() > identifierLength + 1
-                        && pathBuilder.charAt(identifierLength) == '|'
-                        && pathBuilder.indexOf("|", identifierLength + 1) == pathBuilder.length() - 1
-                        && Utils.startsWith(pathBuilder, identifier)) {
+                if (isElementRoot(identifier, pathBuilder)) {
                     removeFilteredElementListItem(contextInterface);
                 }
                 return true;
@@ -398,6 +398,16 @@ public final class LithoFilterPatch {
         }
 
         return false;
+    }
+
+    // Root components use 'identifier|CellType|' or, for templates, just 'identifier|'.
+    static boolean isElementRoot(String identifier, StringBuilder path) {
+        int length = identifier.length();
+        if (path.length() <= length || path.charAt(length) != '|' || !Utils.startsWith(path, identifier)) {
+            return false;
+        }
+        int separator = path.indexOf("|", length + 1);
+        return separator == path.length() - 1 || path.length() == length + 1;
     }
 
     /**
@@ -493,6 +503,7 @@ public final class LithoFilterPatch {
      * such as the code that adds the item to its list.
      */
     private static void removeListItem(Object item) {
+        filteredListItemMarker.accept(item);
         // The lists can only be changed on the main thread.
         Utils.runOnMainThread(() -> {
             // The sections group their items into the rows of some grids, such as
@@ -620,6 +631,29 @@ public final class LithoFilterPatch {
         }
 
         return position;
+    }
+
+    /**
+     * Injection point.
+     * Called on the main thread when items are removed from the list of a filtered view, such as the related videos
+     * of the watch page in landscape, before the view notifies its observers.
+     * <p>
+     * The view keeps the positions of its items in the list, and moves back the positions of its items after the
+     * removed items only after the notification. The watch page reads the view during the notification,
+     * so the positions are moved back here.
+     *
+     * @param positions The positions of the items of the view in the list, without the removed items.
+     * @param start     The index in the view of the first item after the removed items.
+     * @param count     The number of items removed from the list.
+     */
+    public static void moveFilteredViewPositionsBack(ArrayList<Integer> positions, int start, int count) {
+        try {
+            for (int i = start, size = positions.size(); i < size; i++) {
+                positions.set(i, positions.get(i) - count);
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "moveFilteredViewPositionsBack failure", ex);
+        }
     }
 
     /**

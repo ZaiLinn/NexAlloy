@@ -326,7 +326,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
         var preferencesBuilder = getPreferences();
         preferencesBuilder.forEach(builder -> screen.addPreference(builder.build(context, manager)));
         preferencesBuilder.forEach(BasePreference::onAttachedToHierarchy);
-        screen.setKey("revanced_settings_root_screen_sort_by_key");
+        screen.setKey("morphe_settings_root_screen_sort_by_unsorted");
         //endregion
 
 /*

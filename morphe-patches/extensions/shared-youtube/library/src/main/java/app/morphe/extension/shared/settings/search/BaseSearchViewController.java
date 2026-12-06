@@ -29,6 +29,7 @@ import android.preference.PreferenceScreen;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.Window;
 import android.view.WindowManager;
@@ -63,9 +64,12 @@ import app.morphe.extension.shared.settings.AppLanguage;
 import app.morphe.extension.shared.settings.BaseActivityHook;
 import app.morphe.extension.shared.settings.BaseSettings;
 import app.morphe.extension.shared.settings.Setting;
+import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.settings.preference.NewIndicatorSpan;
 import app.morphe.extension.shared.settings.preference.NoTitlePreferenceCategory;
+import app.morphe.extension.shared.settings.preference.SettingsGroupCategory;
 import app.morphe.extension.shared.settings.preference.ToolbarPreferenceFragment;
+import app.morphe.extension.shared.settings.preference.about.MorpheAboutPreference;
 import app.morphe.extension.shared.theme.ThemeUtils;
 import app.morphe.extension.shared.ui.Dim;
 
@@ -87,11 +91,18 @@ public abstract class BaseSearchViewController {
     protected final Map<String, BaseSearchResultItem> keyToSearchItem;
     protected final Toolbar toolbar;
     protected MenuItem searchMenuItem;
+    /**
+     * Toolbar buttons next to the search button, hidden while searching.
+     */
+    protected final List<MenuItem> otherMenuItems = new ArrayList<>();
+    @Nullable
+    private MenuItem languageMenuItem;
     protected FrameLayout overlayContainer;
     protected FrameLayout searchContainer;
     protected Object nativeBackCallback;
     protected final SearchHistoryManager searchHistoryManager;
     protected SearchView searchView;
+    protected EditText searchEditText;
     protected final View searchRoot;
     protected final Window searchWindow;
     private final Runnable navigateUp;
@@ -164,6 +175,10 @@ public abstract class BaseSearchViewController {
         });
         setupToolbarMenu();
         setupListeners();
+
+        if (useWideSearchBar()) {
+            showIdleSearchBar();
+        }
     }
 
     /**
@@ -172,7 +187,7 @@ public abstract class BaseSearchViewController {
     private void initializeSearchView() {
         // Retrieve SearchView and container from XML.
         searchView = searchRoot.findViewById(ID_MORPHE_SEARCH_VIEW);
-        EditText searchEditText = searchView.findViewById(ResourceUtils.getIdentifierOrThrow(
+        searchEditText = searchView.findViewById(ResourceUtils.getIdentifierOrThrow(
                 null, "android:id/search_src_text"));
         // Disable fullscreen keyboard mode.
         searchEditText.setImeOptions(searchEditText.getImeOptions() | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -185,6 +200,15 @@ public abstract class BaseSearchViewController {
 
         // Set text size.
         searchEditText.setTextSize(16);
+
+        if (useWideSearchBar()) {
+            // A search icon at the start, like the search bar of YouTube.
+            // The icon of the search view itself is not shown with a search view that is never iconified.
+            Drawable searchIcon = getSearchIconDrawable();
+            searchIcon.setBounds(0, 0, Dim.dp20, Dim.dp20);
+            searchEditText.setCompoundDrawablesRelative(searchIcon, null, null, null);
+            searchEditText.setCompoundDrawablePadding(Dim.dp8);
+        }
 
         // Set cursor color.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -283,6 +307,7 @@ public abstract class BaseSearchViewController {
     protected boolean shouldIncludePreference(Preference preference, int currentDepth, int includeDepth) {
         return includeDepth <= currentDepth
                 && !(preference instanceof PreferenceCategory)
+                && !(preference instanceof NoTitlePreferenceCategory)
                 && !(preference instanceof PreferenceScreen);
     }
 
@@ -296,6 +321,87 @@ public abstract class BaseSearchViewController {
                         openSearch();
                     }
                 });
+
+        if (showLanguageAndAboutButtons()) {
+            languageMenuItem = ToolbarPreferenceFragment.addToolbarButton(toolbar,
+                    "morphe_settings_language", str("morphe_language_title"), this::showLanguageDialog);
+            otherMenuItems.add(languageMenuItem);
+            otherMenuItems.add(ToolbarPreferenceFragment.addToolbarButton(toolbar,
+                    "morphe_settings_screen_00_about", str("morphe_about_screen_title"), this::showAboutDialog));
+        }
+    }
+
+    /**
+     * @return If the main screen shows the search field in place of the title, instead of a search button.
+     */
+    protected boolean useWideSearchBar() {
+        return SharedYouTubeSettings.SETTINGS_SEARCH_BAR.get();
+    }
+
+    /**
+     * Shows the search field without searching, with the settings name as the hint.
+     * Tapping it starts the search.
+     */
+    private void showIdleSearchBar() {
+        searchMenuItem.setVisible(false);
+        toolbar.setTitle("");
+        searchView.setQueryHint(originalTitle != null && originalTitle.length() > 0
+                ? originalTitle
+                : str("morphe_settings_search_hint"));
+        // Not focusable, so the keyboard does not open with the settings.
+        searchEditText.setFocusable(false);
+        searchEditText.setOnClickListener(v -> {
+            if (!isSearchActive) {
+                openSearch();
+            }
+        });
+        // The buttons next to the field stay visible while not searching.
+        setSearchViewEndMargin(Dim.dp8 + otherMenuItems.size() * Dim.dp48);
+        searchContainer.setVisibility(View.VISIBLE);
+    }
+
+    private void setSearchViewEndMargin(int margin) {
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) searchView.getLayoutParams();
+        params.setMarginEnd(margin);
+        searchView.setLayoutParams(params);
+    }
+
+    /**
+     * @return If the toolbar has buttons to change the Morphe language and to show the About dialog.
+     */
+    protected boolean showLanguageAndAboutButtons() {
+        return SharedYouTubeSettings.SETTINGS_SEARCH_BAR.get();
+    }
+
+    @Nullable
+    private Preference findLanguagePreference(PreferenceScreen screen) {
+        Preference language = screen.findPreference(BaseSettings.MORPHE_LANGUAGE.key);
+        if (language == null) {
+            language = screen.findPreference("morphe_music_app_language");
+        }
+        return language;
+    }
+
+    private void showLanguageDialog() {
+        try {
+            // The language preference handles the confirmation and the restart.
+            PreferenceScreen screen = fragment.getPreferenceScreenForSearch();
+            Preference language = screen == null ? null : findLanguagePreference(screen);
+            if (language != null) {
+                ToolbarPreferenceFragment.performClick(language, screen);
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "showLanguageDialog failure", ex);
+        }
+    }
+
+    private void showAboutDialog() {
+        try {
+            MorpheAboutPreference about = new MorpheAboutPreference(activity);
+            about.getOnPreferenceClickListener().onPreferenceClick(about);
+        } catch (Exception ex) {
+            Logger.printException(() -> "showAboutDialog failure", ex);
+        }
     }
 
     /**
@@ -365,6 +471,14 @@ public abstract class BaseSearchViewController {
             try {
                 PreferenceScreen screen = fragment.getPreferenceScreenForSearch();
                 if (screen != null) {
+                    if (languageMenuItem != null && findLanguagePreference(screen) == null) {
+                        languageMenuItem.setVisible(false);
+                        otherMenuItems.remove(languageMenuItem);
+                        languageMenuItem = null;
+                        if (useWideSearchBar() && !isSearchActive) {
+                            setSearchViewEndMargin(Dim.dp8 + otherMenuItems.size() * Dim.dp48);
+                        }
+                    }
                     collectSearchablePreferencesWithKeys(screen, "", new ArrayList<>(), 1, 0);
                     for (BaseSearchResultItem item : allSearchItems) {
                         if (item instanceof BaseSearchResultItem.PreferenceSearchItem prefItem) {
@@ -410,7 +524,8 @@ public abstract class BaseSearchViewController {
                 List<String> newKeys = new ArrayList<>(parentKeys);
 
                 // Append the group title to the path and save key for navigation.
-                if (!(preference instanceof NoTitlePreferenceCategory)) {
+                if (!(preference instanceof NoTitlePreferenceCategory)
+                        && !(preference instanceof SettingsGroupCategory)) {
                     CharSequence title = NewIndicatorSpan.removeFrom(preference.getTitle());
                     if (Utils.isNotEmpty(title)) {
                         newPath = Utils.isEmpty(parentPath)
@@ -514,6 +629,11 @@ public abstract class BaseSearchViewController {
      */
     protected void openSearch() {
         isSearchActive = true;
+        if (useWideSearchBar()) {
+            searchEditText.setFocusableInTouchMode(true);
+            searchView.setQueryHint(str("morphe_settings_search_hint"));
+            setSearchViewEndMargin(Dim.dp8);
+        }
         overlayContainer.bringToFront();
         Setting.preferences.preferences.registerOnSharedPreferenceChangeListener(preferenceChangeListener);
 
@@ -523,6 +643,9 @@ public abstract class BaseSearchViewController {
         }
 
         searchMenuItem.setVisible(false);
+        for (MenuItem item : otherMenuItems) {
+            item.setVisible(false);
+        }
         toolbar.setTitle("");
         searchContainer.setVisibility(View.VISIBLE);
         searchView.requestFocus();
@@ -555,6 +678,9 @@ public abstract class BaseSearchViewController {
 
         searchContainer.setVisibility(View.GONE);
         searchMenuItem.setVisible(true);
+        for (MenuItem item : otherMenuItems) {
+            item.setVisible(true);
+        }
         toolbar.setTitle(originalTitle);
         searchView.setQuery("", false);
         // Hide keyboard and reset soft input mode.
@@ -563,6 +689,11 @@ public abstract class BaseSearchViewController {
         currentQueryPattern = null;
 
         searchResultsAdapter.notifyDataSetChanged();
+
+        if (useWideSearchBar()) {
+            searchView.clearFocus();
+            showIdleSearchBar();
+        }
     }
 
     /**
