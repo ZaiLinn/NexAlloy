@@ -5,12 +5,14 @@ import io.github.nexalloy.FindFieldFunc
 import io.github.nexalloy.FindFieldListFunc
 import io.github.nexalloy.FindMethodFunc
 import io.github.nexalloy.FindMethodListFunc
+import java.lang.reflect.Modifier
 import java.util.BitSet
 import org.luckypray.dexkit.DexAccessFlags
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.enums.MatchType
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.query.matchers.base.OpCodesMatcher
+import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.InstructionData
 import org.luckypray.dexkit.result.MethodData
 import org.luckypray.dexkit.util.DexSignUtil.getTypeName
@@ -1243,6 +1245,59 @@ fun findMethodListDirect(block: FindMethodListFunc) = block
 fun findClassDirect(block: FindClassFunc) = block
 fun findFieldDirect(block: FindFieldFunc) = block
 fun findFieldListDirect(block: FindFieldListFunc) = block
+
+/** Upper bound of subtypes walked by [findConcreteOverrides], to keep a bad query cheap. */
+private const val MAX_OVERRIDE_SUBTYPES = 64
+
+/**
+ * Finds every non-abstract method that overrides the declaration described by the arguments.
+ *
+ * Xposed refuses to hook abstract methods, but a call site can reference an abstract
+ * declaration (an interface or an abstract class) whose concrete implementation is only
+ * known at runtime. Hooking the returned methods instead preserves the call site.
+ *
+ * The subtype hierarchy of [declaringClass] is walked so indirect implementations are found
+ * too. Returns an empty list when nothing concrete implements the declaration.
+ */
+context(dexkit: DexKitBridge)
+fun findConcreteOverrides(
+    declaringClass: String,
+    name: String,
+    parameters: List<String>,
+    returnType: String?,
+): List<MethodData> {
+    fun typeName(descriptor: String) = descriptor.removePrefix("L").removeSuffix(";")
+
+    val subtypes = LinkedHashSet<ClassData>()
+    val seen = HashSet<String>().apply { add(typeName(declaringClass)) }
+    val frontier = ArrayDeque<String>().apply { add(typeName(declaringClass)) }
+
+    while (frontier.isNotEmpty() && subtypes.size < MAX_OVERRIDE_SUBTYPES) {
+        val current = frontier.removeFirst()
+        val direct = runCatching {
+            dexkit.findClass { matcher { superClass(current) } } +
+                dexkit.findClass { matcher { addInterface(current) } }
+        }.getOrElse { emptyList() }
+
+        for (subtype in direct) {
+            val subtypeName = typeName(subtype.descriptor)
+            if (!seen.add(subtypeName)) continue
+            subtypes += subtype
+            frontier += subtypeName
+        }
+    }
+
+    return subtypes
+        .flatMap { subtype ->
+            subtype.methods.filter { method ->
+                !Modifier.isAbstract(method.modifiers) &&
+                    method.name == name &&
+                    method.paramTypes.map { it.descriptor } == parameters &&
+                    method.returnType?.descriptor == returnType
+            }
+        }
+        .distinctBy { it.descriptor }
+}
 
 private class FilterFailures(filterCount: Int, private val instructionCount: Int) {
     /**

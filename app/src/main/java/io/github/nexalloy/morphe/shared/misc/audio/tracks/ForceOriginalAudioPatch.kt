@@ -16,6 +16,7 @@ internal fun forceOriginalAudioPatch(
     block: PatchExecutor.() -> Unit = {},
     executeBlock: PatchExecutor.() -> Unit = {},
     fixUseLocalizedAudioTrackFlag: PatchExecutor.() -> Boolean,
+    fixVideoFormatsMaxFrameRateFlag: PatchExecutor.() -> Boolean = { false },
     forcedServerAdaptiveStreaming: PatchExecutor.() -> Boolean,
     mainActivityOnCreateFingerprint: Fingerprint,
     subclassExtensionClassDescriptor: String,
@@ -56,6 +57,16 @@ internal fun forceOriginalAudioPatch(
         insertLiteralOverride(
             AUDIO_STREAM_IGNORE_DEFAULT_FEATURE_FLAG,
             ForceOriginalAudioPatch::ignoreDefaultAudioStream
+        )
+    }
+
+    // Disable feature flag that limits video formats to a max frame rate.
+    // The frame rate can be overridden when the app returns from the background,
+    // and that limits the available video qualities to 480p.
+    if (fixVideoFormatsMaxFrameRateFlag()) {
+        insertLiteralOverride(
+            VIDEO_FORMATS_MAX_FRAME_RATE_FLAG,
+            ForceOriginalAudioPatch::disableVideoFormatsMaxFrameRate
         )
     }
 

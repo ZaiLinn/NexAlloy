@@ -1,24 +1,90 @@
+@file:Suppress("DEPRECATION")
+
 package io.github.nexalloy.morphe.shared.misc.settings.preference
 
+import android.preference.PreferenceGroup
+import app.morphe.extension.shared.settings.preference.SettingsGroupCategory
+import app.morphe.extension.shared.settings.preference.about.MorpheAboutPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import java.io.Closeable
 
 abstract class BasePreferenceScreen(
+    // Layout of the screens of the root screen, which show an icon.
+    private val rootScreenLayout: String? = null,
+    // Class of the titled sections of the root screen.
+    private val groupTag: Class<out PreferenceGroup> = SettingsGroupCategory::class.java,
     private val root: MutableSet<Screen> = mutableSetOf(),
 ) : Closeable {
+    private val declaredScreens = mutableListOf<Screen>()
+    private val declaredGroups = mutableListOf<Group>()
 
     override fun close() {
-        if (root.isEmpty()) return
+        if (root.isEmpty() && declaredGroups.all { it.preferences.isEmpty() }) return
 
-        root.forEach { preference ->
-            commit(preference.transform())
+        val insertedScreens = declaredScreens.filter { it in root }
+        declaredGroups.forEach { group ->
+            val screens = insertedScreens.filter { it.group == group }
+            if (screens.isNotEmpty() || group.preferences.isNotEmpty()) {
+                commit(group.transform(screens))
+            }
+        }
+        insertedScreens.filter { it.group == null }.forEach { screen ->
+            commit(screen.transform())
         }
     }
 
     /**
      * Finalize and insert root preference into resource patch
      */
-    abstract fun commit(screen: PreferenceScreenPreference)
+    abstract fun commit(preference: BasePreference)
+
+    /**
+     * Adds the About dialog to the end of a group, shown with an icon like the screens of the root screen.
+     * The extension removes it if the settings show the About button in the toolbar.
+     */
+    fun addAboutPreference(group: Group) {
+        group.addPreferences(
+            NonInteractivePreference(
+                key = "morphe_about",
+                titleKey = "morphe_about_screen_title",
+                summaryKey = null,
+                icon = "@drawable/morphe_settings_screen_00_about",
+                iconBold = "@drawable/morphe_settings_screen_00_about_bold",
+                layout = rootScreenLayout,
+                tag = MorpheAboutPreference::class.java,
+                selectable = true
+            )
+        )
+    }
+
+    /**
+     * A titled section of the main settings screen that groups related screens.
+     */
+    open inner class Group(
+        val key: String,
+        val titleKey: String = "${key}_title",
+    ) {
+        /**
+         * Preferences that are not screens, shown after the screens of the group.
+         */
+        val preferences = mutableListOf<BasePreference>()
+
+        init {
+            declaredGroups += this
+        }
+
+        fun addPreferences(vararg preferences: BasePreference) {
+            this.preferences.addAll(preferences)
+        }
+
+        fun transform(screens: List<Screen>) = PreferenceCategory(
+            key = key,
+            titleKey = titleKey,
+            sorting = Sorting.UNSORTED,
+            tag = groupTag,
+            preferences = (screens.map { it.transform() } + preferences).toCollection(linkedSetOf()),
+        )
+    }
 
     open inner class Screen(
         key: String? = null,
@@ -26,11 +92,16 @@ abstract class BasePreferenceScreen(
         private val summaryKey: String? = "${key}_summary",
         icon: String? = null,
         iconBold: String? = null,
-        layout: String? = null,
+        layout: String? = rootScreenLayout,
         preferences: MutableSet<BasePreference> = mutableSetOf(),
         val categories: MutableSet<Category> = mutableSetOf(),
         private val sorting: Sorting = Sorting.BY_TITLE,
+        val group: Group? = null,
     ) : BasePreferenceCollection(key, titleKey, icon, iconBold, layout, preferences) {
+
+        init {
+            declaredScreens += this
+        }
 
         override fun transform(): PreferenceScreenPreference {
             return PreferenceScreenPreference(

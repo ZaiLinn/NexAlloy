@@ -467,6 +467,25 @@ val gridElementBytesField = findFieldDirect {
 }
 
 @TargetApp("youtube")
+@RequireAppVersion(minVersion = "20.30.00")
+internal object DividerInfoToStringFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    name = "toString",
+    returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+    filters = listOf(string("DividerInfo(topPadding=")),
+)
+
+@TargetApp("youtube")
+@RequireAppVersion(minVersion = "20.30.00")
+internal object DividerInfoLookupFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = { DividerInfoToStringFingerprint().declaredClass!!.descriptor },
+    parameters = listOf("Ljava/lang/Object;"),
+    filters = listOf(methodCall(definingClass = "Ljava/util/HashMap;", name = "get")),
+)
+
+@TargetApp("youtube")
 @RequireAppVersion(minVersion = "21.06.000")
 internal object ReorderedListSectionFingerprint : Fingerprint(
     returnType = "V",

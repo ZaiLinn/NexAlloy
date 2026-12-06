@@ -12,6 +12,7 @@ import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.shared.misc.litho.context.ConversionContext
 import io.github.nexalloy.morphe.shared.misc.litho.context.commandEventDataDecorators
 import io.github.nexalloy.morphe.youtube.insertLiteralOverride
+import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_30_or_greater
 import io.github.nexalloy.new
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
@@ -148,6 +149,28 @@ internal fun sharedLithoFilterPatch(
         }
 
         val gridBytes = ::gridElementBytesField.field.apply { isAccessible = true }
+        ElementItemConstructorFingerprint.hookMethod {
+            after {
+                if (!it.hasThrowable()) {
+                    LithoFilterPatch.removeHiddenElementListItem(it.thisObject, gridBytes.get(it.thisObject) as? ByteArray)
+                }
+            }
+        }
+        if (is_20_30_or_greater) {
+            // Use the same no-divider result as a normal lookup miss.
+            val filteredKey = "nexalloyLithoFilteredItem"
+            DividerInfoLookupFingerprint.memberOrNull?.let { lookup ->
+                lookup.hookMethod {
+                    before {
+                        val item = it.args[0] ?: return@before
+                        if (XposedHelpers.getAdditionalInstanceField(item, filteredKey) == true) it.result = null
+                    }
+                }
+                LithoFilterPatch.setFilteredListItemMarker { item ->
+                    XposedHelpers.setAdditionalInstanceField(item, filteredKey, true)
+                }
+            }
+        }
         val itemsField = ::listSectionItemsField.field.apply { isAccessible = true }
         val removeItem = ListSectionRemoveItemFingerprint.method.apply { isAccessible = true }
         val isGrid = ::listSectionIsGridMethod.method.apply { isAccessible = true }
