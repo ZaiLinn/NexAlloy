@@ -6,12 +6,13 @@ import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
 
 val GmailHideAds = patch(
-    name = "Hide Sponsored ads",
-    description = "Disable Promotions tab Sponsored ads and prevent loading stored or fetched ads.",
+    name = "Hide ads",
+    description = "Removes sponsored mail from the inbox, Promotions and Social.",
 ) {
     val getAllAds = ::gmailGetAllAds.method
     val immediateFuture = ::gmailImmediateFutureConstructor.constructor
     val statusMethods = ::gmailAdsStatusMethods.dexMethodList.map { it.toMethod() }
+    val coordinatorFetch = ::gmailAdItemsCoordinatorFetch.method
 
     for (statusMethod in statusMethods) {
         val disabledState = statusMethod.returnType.enumConstants?.firstOrNull {
@@ -28,5 +29,11 @@ val GmailHideAds = patch(
         }
     }
 
-    XposedBridge.log("NexAlloy Gmail: Sponsored ad hooks installed (${statusMethods.size} status)")
+    coordinatorFetch.hookMethod {
+        before { param ->
+            param.result = immediateFuture.newInstance(emptyList<Any>())
+        }
+    }
+
+    XposedBridge.log("NexAlloy Gmail: Ad hooks installed (${statusMethods.size} status + AdItemsCoordinatorImpl)")
 }
