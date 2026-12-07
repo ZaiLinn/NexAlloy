@@ -238,8 +238,18 @@ The advanced quality menu uses the active player's menu for regular videos and S
 - Enable DCIM folders backup control
 
 ### Gmail
-- **Hide ads** disables server ad fetches and suppresses locally cached Promotions ad teasers.
+- **Hide ads** disables server ad fetches, AdItemsCoordinatorImpl lookups, and suppresses locally cached Promotions/Social/inbox ad teasers.
+- **Block remote images** forces account settings to "Ask before displaying external images" so tracking pixels do not load automatically.
+- **Hide AI** hides Gemini, Help me write, Polish, summaries, the AI inbox, Gemini replies, search/toolbar Gemini buttons, and Meet's Ask Gemini button.
+- **Hide upsells** hides dismissible storage nags, the account menu storage card, Google AI Pro (Gemini) upsells, and Workspace upgrade offers.
+- **Mark as read in notifications** adds a "Mark as read" action to new-mail notifications for Exchange, IMAP, and POP3 accounts.
+- **Remove telemetry** disables message link-click tracking, surveys (HaTS), in-app promo fetches, and GrowthKit start-up.
+- **Strip link trackers** unwraps `google.com/url` redirects and strips `utm_*` and click-tracking query parameters before opening message links.
+- **Turn off Smart Compose** forces Smart Compose and Smart Reply preferences off.
 - **Avoid oversized telemetry batches** switches Clearcut telemetry delivery to Gmail's native per-event IPC path so accumulated batches do not hit `TransactionTooLargeException`.
+
+### Medium
+- **Redirect paywalled posts to Freedium** automatically opens paywalled Medium posts in Medium's built-in WebView via Freedium mirrors (`freedium-mirror.cfd`, `freedium.cfd`, `freedium.net`) with automatic mirror fallback.
 
 ### Instagram
 - Hide ads

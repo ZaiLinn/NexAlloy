@@ -25,6 +25,7 @@
         <package android:name="org.wikipedia" />
         <package android:name="com.quora.android" />
         <package android:name="easy.sudoku.puzzle.solver.free" />
+        <package android:name="com.medium.reader" />
     </queries>
 
     <application

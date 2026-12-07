@@ -3,6 +3,7 @@ package io.github.nexalloy
 import io.github.nexalloy.revanced.facebook.FacebookPatches
 import io.github.nexalloy.revanced.gmail.GmailPatches
 import io.github.nexalloy.revanced.linkedin.LinkedInPatches
+import io.github.nexalloy.revanced.medium.MediumPatches
 import io.github.nexalloy.morphe.music.YTMusicPatches
 import io.github.nexalloy.morphe.reddit.RedditPatches
 import io.github.nexalloy.revanced.scpreader.SCPReaderPatches
@@ -39,6 +40,7 @@ val appPatchConfigurations = listOf(
     AppPatchInfo("Wikipedia", "org.wikipedia", WikipediaPatches),
     AppPatchInfo("Quora", "com.quora.android", QuoraPatches),
     AppPatchInfo("Easy Sudoku", "easy.sudoku.puzzle.solver.free", SudokuPatches),
+    AppPatchInfo("Medium", "com.medium.reader", MediumPatches),
 )
 
 val patchesByPackage = appPatchConfigurations.associate { it.packageName to it.patches }

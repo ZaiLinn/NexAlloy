@@ -104,6 +104,7 @@ android {
             "org.wikipedia" to listOf("io/github/nexalloy/revanced/wikipedia"),
             "com.quora.android" to listOf("io/github/nexalloy/revanced/quora"),
             "easy.sudoku.puzzle.solver.free" to listOf("io/github/nexalloy/revanced/sudoku"),
+            "com.medium.reader" to listOf("io/github/nexalloy/revanced/medium"),
         )
         val sourceRoot = file("src/main/java")
         val appDirPaths = appPatchSourceDirs.values.flatten().toSet()
