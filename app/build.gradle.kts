@@ -146,9 +146,13 @@ android {
             }
         buildConfigField("String", "PATCH_SHARED_CODE_STAMP", "\"$sharedStamp\"")
         buildConfigField("String", "PATCH_APP_CODE_STAMPS", "\"$appStamps\"")
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
     androidResources {
         additionalParameters += arrayOf("--allow-reserved-package-id", "--package-id", "0x4b")
+        localeFilters += listOf("en")
     }
     packaging.resources {
         excludes.addAll(
@@ -471,8 +475,8 @@ abstract class GenerateStringsTask @Inject constructor(
         assetsDir.mkdirs()
 
         runCatching {
-            // Process each variant directory (values, values-xx-rYY, ...)
-            inputDir.listFiles()?.filter { it.isDirectory }?.forEach { variant ->
+            // Keep only the default English resources (`values`) to minimize APK size.
+            inputDir.listFiles()?.filter { it.isDirectory && it.name == "values" }?.forEach { variant ->
                 val genResDir = File(outputDir, variant.name).apply { mkdirs() }
 
                 val stringFiles = subDirs.map { File(variant, "$it/strings.xml") }
