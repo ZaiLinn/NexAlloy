@@ -9,6 +9,8 @@ package app.morphe.extension.reddit.utils;
 
 import android.graphics.Canvas;
 
+import androidx.annotation.Nullable;
+
 import app.morphe.extension.shared.Utils;
 import kotlin.jvm.functions.Function1;
 
@@ -76,7 +78,21 @@ public final class ComposeUtils {
         int patch_getTop();
     }
 
+    /**
+     * Compose MutableState.
+     */
+    public interface MutableState {
+        Object patch_getValue();
+
+        void patch_setValue(Object value);
+    }
+
     private ComposeUtils() {
+    }
+
+    @Nullable
+    public static Object newMutableState(Object initialValue) {
+        return null; // Replaced at runtime when Compose state support is available.
     }
 
     public static float getDensity() {

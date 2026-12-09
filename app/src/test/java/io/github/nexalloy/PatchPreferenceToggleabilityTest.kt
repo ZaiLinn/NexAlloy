@@ -475,7 +475,7 @@ class PatchPreferenceToggleabilityTest {
          * added. Scoped to the preference subset (see the test docs) because the full set is
          * in the hundreds and would never shrink.
          */
-        const val UNCOVERED_PREFERENCE_PATCHES = 142
+        const val UNCOVERED_PREFERENCE_PATCHES = 132
 
         /**
          * Registries whose source is kept but which are deliberately absent from

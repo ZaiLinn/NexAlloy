@@ -1,14 +1,15 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/5082
+ * https://github.com/MorpheApp/morphe-patches/pull/5858
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  *
  * Runtime port of the upstream patcher fingerprints
- * (morphe-patches/patches/src/main/kotlin/app/morphe/patches/music/layout/applemusicartwork/Fingerprints.kt).
+ * (morphe-patches/patches/src/main/kotlin/app/morphe/patches/music/layout/animatedartwork/Fingerprints.kt).
  */
 
-package io.github.nexalloy.morphe.music.layout.applemusicartwork
+package io.github.nexalloy.morphe.music.layout.animatedartwork
 
 import io.github.nexalloy.morphe.AccessFlags
 import io.github.nexalloy.morphe.Fingerprint

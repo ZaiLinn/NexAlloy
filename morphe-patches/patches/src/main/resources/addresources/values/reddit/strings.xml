@@ -509,4 +509,27 @@ This cannot be turned off in the app. Only clearing the app data undoes it."</st
     <string name="morphe_video_background_title">Playing in the background</string>
     <string name="morphe_video_background_text">Tap to go back to the video</string>
     <string name="morphe_video_background_pause">Pause</string>
+
+    <!-- layout.collapsedheaders.collapsedHeadersPatch -->
+    <string name="morphe_collapsed_page_headers_title">Collapsed page headers</string>
+    <string name="morphe_collapsed_page_headers_summary">Communities, custom feeds and profiles open with the header collapsed into the top bar. Scroll up to show it</string>
+
+    <!-- layout.volumekeys.volumeKeyNavigationPatch -->
+    <string name="morphe_volume_key_navigation_title">Volume key navigation</string>
+    <string name="morphe_volume_key_navigation_summary">On feeds, volume down goes to the next post and volume up to the previous one. On a post\'s page, the keys jump between top-level comments, and change the volume while audio or video plays</string>
+
+    <!-- layout.snapscroll.snapFeedScrollPatch -->
+    <string name="morphe_snap_feed_scroll_title">Snap feed scrolling</string>
+    <string name="morphe_snap_feed_scroll_summary_on">Each flick glides to the top of the next or previous post. Slow drags scroll as usual</string>
+    <string name="morphe_snap_feed_scroll_summary_off">Flicks scroll the feed freely</string>
+
+    <!-- layout.posttext.showPostTextInFeedPatch -->
+    <string name="morphe_show_post_text_in_feed_title">Show post text in feed</string>
+    <string name="morphe_show_post_text_in_feed_summary">Shows the text of image, gallery and video posts below the media in feeds</string>
+    <string name="morphe_post_text_in_feed_max_lines_title">Post text lines</string>
+    <string name="morphe_post_text_in_feed_max_lines_summary">Maximum number of lines of post text shown below the media</string>
+
+    <!-- misc.downloads.downloadsPatch -->
+    <string name="morphe_allow_video_downloads_title">Allow video downloads</string>
+    <string name="morphe_allow_video_downloads_summary">Show Download for videos that Reddit offers no download for, such as the videos of some subreddits and videos in comments</string>
 </resources>

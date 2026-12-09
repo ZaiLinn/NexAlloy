@@ -368,16 +368,14 @@
     </string-array>
 
 
-    <string-array name="morphe_music_lyrics_word_animation_mode_entries">
-        <item>@string/morphe_music_lyrics_word_anim_smooth</item>
-        <item>@string/morphe_music_lyrics_word_anim_sharp</item>
-        <item>@string/morphe_music_lyrics_word_anim_character</item>
-        <item>@string/morphe_music_lyrics_word_anim_karaoke</item>
+    <string-array name="morphe_music_animated_artwork_priority_entries">
+        <item>@string/morphe_music_animated_artwork_priority_entry_spotify_canvas</item>
+        <item>@string/morphe_music_animated_artwork_priority_entry_apple_music</item>
+        <item>@string/morphe_music_animated_artwork_priority_entry_yandex_music</item>
     </string-array>
-    <string-array name="morphe_music_lyrics_word_animation_mode_entry_values">
-        <item>smooth</item>
-        <item>sharp</item>
-        <item>character</item>
-        <item>karaoke</item>
+    <string-array name="morphe_music_animated_artwork_priority_entry_values">
+        <item>SPOTIFY_CANVAS</item>
+        <item>APPLE_MUSIC</item>
+        <item>YANDEX_MUSIC</item>
     </string-array>
 </resources>

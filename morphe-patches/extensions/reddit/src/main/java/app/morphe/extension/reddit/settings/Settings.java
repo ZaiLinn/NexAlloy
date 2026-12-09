@@ -125,6 +125,7 @@ public class Settings extends BaseSettings {
     public static final EnumSetting<AutoModeratorComments> AUTOMODERATOR_COMMENTS = new EnumSetting<>("morphe_automoderator_comments", AutoModeratorComments.SHOW);
     public static final BooleanSetting COLLAPSE_ALL_COMMENTS = new BooleanSetting("morphe_collapse_all_comments", TRUE);
     public static final EnumSetting<CollapseAllScope> COLLAPSE_ALL_COMMENTS_SCOPE = new EnumSetting<>("morphe_collapse_all_comments_scope", CollapseAllScope.TOP_COMMENTS, parent(COLLAPSE_ALL_COMMENTS));
+    public static final BooleanSetting COLLAPSED_PAGE_HEADERS = new BooleanSetting("morphe_collapsed_page_headers", FALSE);
     public static final BooleanSetting COLORIZE_COMMENT_INDENT_LINES = new BooleanSetting("morphe_colorize_comment_indent_lines", FALSE);
     public static final EnumSetting<CommentLinePalette> COLORIZE_COMMENT_INDENT_LINES_PALETTE = new EnumSetting<>("morphe_colorize_comment_indent_lines_palette", CommentLinePalette.RAINBOW, parent(COLORIZE_COMMENT_INDENT_LINES));
     public static final BooleanSetting COPY_TEXT = new BooleanSetting("morphe_copy_text", FALSE, true);
@@ -138,6 +139,7 @@ public class Settings extends BaseSettings {
     public static final BooleanSetting DISABLE_SCREENSHOT_POPUP = new BooleanSetting("morphe_disable_screenshot_popup", TRUE, true);
     public static final BooleanSetting FEED_AUTO_SCROLL = new BooleanSetting("morphe_feed_auto_scroll", FALSE, true);
     public static final EnumSetting<ScrollSpeed> FEED_AUTO_SCROLL_SPEED = new EnumSetting<>("morphe_feed_auto_scroll_speed", ScrollSpeed.MEDIUM, parent(FEED_AUTO_SCROLL));
+    public static final BooleanSetting SNAP_FEED_SCROLL = new BooleanSetting("morphe_snap_feed_scroll", FALSE);
     public static final FloatSetting FEED_MEDIA_MAX_HEIGHT = new FloatSetting("morphe_feed_media_max_height", 1.33f);
     public static final BooleanSetting FLIP_POST_ACTION_BAR = new BooleanSetting("morphe_flip_post_action_bar", FALSE, true);
     public static final BooleanSetting FORCE_SYSTEM_FONT = new BooleanSetting("morphe_force_system_font", FALSE, true);
@@ -220,13 +222,17 @@ public class Settings extends BaseSettings {
     public static final BooleanSetting SEARCH_HIDDEN_PROFILES = new BooleanSetting("morphe_search_hidden_profiles", FALSE);
     public static final BooleanSetting SEE_THROUGH_STATUS_BAR = new BooleanSetting("morphe_see_through_status_bar", FALSE, true, parentNot(IMMERSIVE_MODE));
     public static final BooleanSetting SHOW_FLAIRS_IN_HOME_FEED = new BooleanSetting("morphe_show_flairs_in_home_feed", FALSE, true, "morphe_show_flairs_in_home_feed_user_dialog_message");
+    public static final BooleanSetting SHOW_POST_TEXT_IN_FEED = new BooleanSetting("morphe_show_post_text_in_feed", FALSE, true);
+    public static final IntegerSetting POST_TEXT_IN_FEED_MAX_LINES = new IntegerSetting("morphe_post_text_in_feed_max_lines", 3, true, parent(SHOW_POST_TEXT_IN_FEED));
     public static final BooleanSetting SWAP_POST_VOTE_COMMENT_BUTTONS = new BooleanSetting("morphe_swap_post_vote_comment_buttons", FALSE, true);
     public static final BooleanSetting SWIPE_UP_FOR_COMMENTS = new BooleanSetting("morphe_swipe_up_for_comments", FALSE, true);
     public static final BooleanSetting TABLET_GRID_FEED = new BooleanSetting("morphe_tablet_grid_feed", TRUE);
     public static final EnumSetting<GridColumns> TABLET_GRID_COLUMNS = new EnumSetting<>("morphe_tablet_grid_columns", GridColumns.AUTO, parent(TABLET_GRID_FEED));
     public static final EnumSetting<ViewCount> VIEW_COUNT = new EnumSetting<>("morphe_view_count", ViewCount.DEFAULT, true);
+    public static final BooleanSetting VOLUME_KEY_NAVIGATION = new BooleanSetting("morphe_volume_key_navigation", FALSE);
 
     // Miscellaneous
+    public static final BooleanSetting ALLOW_VIDEO_DOWNLOADS = new BooleanSetting("morphe_allow_video_downloads", TRUE);
     public static final BooleanSetting DOWNLOAD_ALL_FROM_GALLERY = new BooleanSetting("morphe_download_all_from_gallery", TRUE);
     public static final StringSetting DOWNLOAD_FOLDER = new StringSetting("morphe_download_folder", "");
     public static final StringSetting DOWNLOAD_PATH_PATTERN = new StringSetting("morphe_download_path_pattern", "");
@@ -271,6 +277,8 @@ public class Settings extends BaseSettings {
                 50, 100, 5, "%"));
         SeekBarPreference.register(new SeekBarConfig(GLASS_NAVIGATION_BAR_POSITION,
                 0, 32, 4, "dp"));
+        SeekBarPreference.register(new SeekBarConfig(POST_TEXT_IN_FEED_MAX_LINES,
+                1, 20, 1, ""));
 
         // region Migration
 

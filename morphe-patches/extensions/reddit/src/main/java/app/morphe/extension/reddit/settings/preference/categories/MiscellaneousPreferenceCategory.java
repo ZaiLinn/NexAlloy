@@ -13,6 +13,7 @@ import android.content.Context;
 import android.preference.Preference;
 import android.preference.PreferenceScreen;
 
+import app.morphe.extension.reddit.patches.AllowVideoDownloadsPatch;
 import app.morphe.extension.reddit.patches.AppIconPatch;
 import app.morphe.extension.reddit.patches.DownloadAllFromGalleryPatch;
 import app.morphe.extension.reddit.patches.DownloadLocationPatch;
@@ -49,7 +50,8 @@ public class MiscellaneousPreferenceCategory extends ConditionalPreferenceCatego
 
     @Override
     public boolean getSettingsStatus() {
-        return AppIconPatch.isPatchIncluded() ||
+        return AllowVideoDownloadsPatch.isPatchIncluded() ||
+                AppIconPatch.isPatchIncluded() ||
                 DownloadAllFromGalleryPatch.isPatchIncluded() ||
                 DownloadLocationPatch.isPatchIncluded() ||
                 EnableDebuggingPatch.isPatchIncluded() ||
@@ -80,6 +82,12 @@ public class MiscellaneousPreferenceCategory extends ConditionalPreferenceCatego
 
         if (AppIconPatch.isPatchIncluded()) {
             addPreference(AppIconPatch.getIconPreference(context));
+        }
+        if (AllowVideoDownloadsPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.ALLOW_VIDEO_DOWNLOADS
+            ));
         }
         if (DownloadAllFromGalleryPatch.isPatchIncluded()) {
             addPreference(new BooleanSettingPreference(

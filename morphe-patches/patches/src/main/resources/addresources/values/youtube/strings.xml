@@ -433,6 +433,10 @@ Limitations:
     <string name="morphe_disable_fullscreen_ambient_mode_title">Disable Ambient mode in fullscreen</string>
     <string name="morphe_enhanced_ambient_mode_title">Enhanced Ambient mode</string>
     <string name="morphe_enhanced_ambient_mode_summary">Lights the whole watch page and black bars with the video, in place of Ambient mode</string>
+    <string name="morphe_enhanced_ambient_mode_battery_saving_title">Battery saving</string>
+    <string name="morphe_enhanced_ambient_mode_battery_saving_entry_1">Off</string>
+    <string name="morphe_enhanced_ambient_mode_battery_saving_entry_2">Balanced</string>
+    <string name="morphe_enhanced_ambient_mode_battery_saving_entry_3">Maximum</string>
     <string name="morphe_enhanced_ambient_mode_strength_title">Light strength</string>
     <string name="morphe_enhanced_ambient_mode_strength_summary">How strong the light is on the watch page and the black bars</string>
     <string name="morphe_enhanced_ambient_mode_smoothing_title">Light smoothing</string>

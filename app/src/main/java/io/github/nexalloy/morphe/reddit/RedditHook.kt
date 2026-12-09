@@ -20,6 +20,7 @@ import io.github.nexalloy.morphe.reddit.interaction.reply.FullScreenReply
 import io.github.nexalloy.morphe.reddit.interaction.screenshots.DisableScreenshotPopup
 import io.github.nexalloy.morphe.reddit.layout.bottombar.RedditHighContrastNavigationButtons
 import io.github.nexalloy.morphe.reddit.layout.bottombar.RedditSwipeBottomBar
+import io.github.nexalloy.morphe.reddit.layout.collapsedheaders.RedditCollapsedHeaders
 import io.github.nexalloy.morphe.reddit.layout.contenttypefilter.contentTypeFilterPatch
 import io.github.nexalloy.morphe.reddit.layout.copytext.RedditCopyText
 import io.github.nexalloy.morphe.reddit.layout.customfeeds.RedditCustomFeedsSidebarRow
@@ -54,15 +55,19 @@ import io.github.nexalloy.morphe.reddit.layout.hide.RedditHideTrendingShelves
 import io.github.nexalloy.morphe.reddit.layout.hide.RedditSettingsInSidebar
 import io.github.nexalloy.morphe.reddit.layout.hide.RedditShowFlairsInHomeFeed
 import io.github.nexalloy.morphe.reddit.layout.post.RedditCustomizePostLayout
+import io.github.nexalloy.morphe.reddit.layout.posttext.RedditShowPostTextInFeed
 import io.github.nexalloy.morphe.reddit.layout.sidepanel.RedditPostSidePanel
+import io.github.nexalloy.morphe.reddit.layout.snapscroll.RedditSnapFeedScroll
 import io.github.nexalloy.morphe.reddit.layout.statusbar.RedditImmersiveMode
 import io.github.nexalloy.morphe.reddit.layout.subredditcreate.RedditSubredditCreateButton
 import io.github.nexalloy.morphe.reddit.layout.suspensionbanner.HideSuspensionBanner
 import io.github.nexalloy.morphe.reddit.layout.theme.RedditTheme
 import io.github.nexalloy.morphe.reddit.layout.upsell.RedditHidePremiumUpsells
 import io.github.nexalloy.morphe.reddit.layout.videoquality.RedditDefaultVideoQuality
+import io.github.nexalloy.morphe.reddit.layout.volumekeys.RedditVolumeKeyNavigation
 import io.github.nexalloy.morphe.reddit.misc.debugging.EnableRedditDebugging
 import io.github.nexalloy.morphe.reddit.misc.downloadlocation.RedditDownloadLocation
+import io.github.nexalloy.morphe.reddit.misc.downloads.RedditAllowVideoDownloads
 import io.github.nexalloy.morphe.reddit.misc.guest.startAsGuestPatch
 import io.github.nexalloy.morphe.reddit.misc.appicon.RedditAppIcon
 import io.github.nexalloy.morphe.reddit.misc.openlink.OpenLinksDirectly
@@ -159,6 +164,11 @@ private val redditVersionPatches = arrayOf(
     RedditDoubleTapUpvote,
     RedditCommentEmojiReply,
     RedditSwipeBottomBar,
+    RedditCollapsedHeaders,
+    RedditVolumeKeyNavigation,
+    RedditSnapFeedScroll,
+    RedditShowPostTextInFeed,
+    RedditAllowVideoDownloads,
 )
 
 val RedditPatches = existingRedditPatches + redditVersionPatches

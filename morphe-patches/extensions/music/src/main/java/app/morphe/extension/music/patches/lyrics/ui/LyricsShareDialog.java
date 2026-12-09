@@ -49,11 +49,8 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -98,7 +95,6 @@ final class LyricsShareDialog {
 
     private static final int PREVIEW_WIDTH_PX = 900;
     private static final int SLIDE_ANIMATION_MILLIS = 280;
-    private static final int MAX_PICKED_IMAGE_DIM = 1280;
     /** The card shows at most five hashtags; the full weighted list still feeds the word cloud. */
     static final int MAX_CARD_KEYWORDS = 5;
     private static final String PICKER_FRAGMENT_TAG = "MorpheSharePhotoPickerFragment";
@@ -149,8 +145,6 @@ final class LyricsShareDialog {
             boolean initialTranslateOn,
             boolean swapTransRoma,
             boolean forceCenter,
-            @Nullable Bitmap initialCustomPhoto,
-            @Nullable java.util.function.Consumer<Bitmap> onCustomPhotoChanged,
             Runnable onShared,
             Runnable onFinished) {
         final CardPalette albumPalette = LyricsPaletteCache.albumPalette();
@@ -183,7 +177,7 @@ final class LyricsShareDialog {
         final int[] customSolidColor = {LyricsBackgroundStyle.savedColor(albumPalette.backgroundColor())};
         final Integer[] customTextColor = {readCardTextColor()};
         final boolean[] usingCustomSolid = {savedSlot == -1};
-        final Bitmap[] customPhotoBitmap = {initialCustomPhoto};
+        final Bitmap[] customPhotoBitmap = {null};
         final boolean[] showBranding = {Settings.LYRICS_SHARE_SHOW_BRANDING.get()};
         final boolean[] showWeekday = {Settings.LYRICS_SHARE_SHOW_WEEKDAY.get()};
         final boolean[] showDate = {Settings.LYRICS_SHARE_SHOW_DATE.get()};
@@ -463,7 +457,7 @@ final class LyricsShareDialog {
             updateBackdropAndPreview.run();
         };
         final Runnable showTextColorPicker = () -> showTextColorDialog(context,
-                Settings.LYRICS_TEXT_COLOR_SLOT.get(), readTextColor(), refreshTextColor);
+                Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.get(), readTextColor(), refreshTextColor);
 
         // 48dp accessible swatch targets wrapping 32dp color discs
         final List<FrameLayout> swatchTargets = new ArrayList<>();
@@ -1156,9 +1150,6 @@ final class LyricsShareDialog {
                         customPhotoBitmap[0] = picked;
                         bgMode[0] = BackgroundMode.CUSTOM_IMAGE;
                         applyCardBackground(bgMode[0], null);
-                        if (onCustomPhotoChanged != null) {
-                            onCustomPhotoChanged.accept(picked);
-                        }
                         refreshModeTabs.run();
                         updateBackdropAndPreview.run();
                         if (previousCustom != null && !previousCustom.isRecycled()) {
@@ -1354,13 +1345,12 @@ final class LyricsShareDialog {
                 + "https://music.youtube.com/watch?v=" + videoId;
     }
 
-    /** Persists the chosen card background so fullscreen picks it up, and refreshes both. */
+    /** Persists the chosen share-card background without affecting the lyrics panel. */
     private static void applyCardBackground(BackgroundMode mode, @Nullable Integer colorArgb) {
         LyricsBackgroundStyle.saveMode(mode);
         if (colorArgb != null) {
             LyricsBackgroundStyle.saveColor(colorArgb);
         }
-        LyricsBackgroundStyle.notifyStyleChanged();
     }
 
     /** Builds the card's hashtag band from the first {@code limit} weighted words. */
@@ -1542,14 +1532,14 @@ final class LyricsShareDialog {
     }
 
     private static int readTextColor() {
-        return LyricsTextColor.resolve(Settings.LYRICS_TEXT_COLOR_SLOT.get(),
-                Settings.LYRICS_FULLSCREEN_TEXT_COLOR.get());
+        return LyricsTextColor.resolve(Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.get(),
+                Settings.LYRICS_SHARE_TEXT_COLOR.get());
     }
 
     /** Cards keep their original palette for default and auto; only explicit colours override it. */
     @Nullable
     static Integer readCardTextColor() {
-        int slot = Settings.LYRICS_TEXT_COLOR_SLOT.get();
+        int slot = Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.get();
         if (slot == LyricsTextColor.DEFAULT_SLOT || slot == LyricsTextColor.AUTO_SLOT) {
             return null;
         }
@@ -1588,15 +1578,15 @@ final class LyricsShareDialog {
                 null,
                 str("morphe_settings_save"),
                 () -> {
-                    Settings.LYRICS_FULLSCREEN_TEXT_COLOR.save("#"
+                    Settings.LYRICS_SHARE_TEXT_COLOR.save("#"
                             + Integer.toHexString(pickerView.getColor() & 0x00FFFFFF));
-                    Settings.LYRICS_TEXT_COLOR_SLOT.save(-1);
+                    Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.save(-1);
                     onChanged.run();
                 },
                 () -> { },
                 str("morphe_settings_reset_color"),
                 () -> {
-                    Settings.LYRICS_TEXT_COLOR_SLOT.resetToDefault();
+                    Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.resetToDefault();
                     onChanged.run();
                 },
                 true);
@@ -1636,7 +1626,7 @@ final class LyricsShareDialog {
             disc.setBackground(gd);
             target.addView(disc, new FrameLayout.LayoutParams(Dim.dp(32), Dim.dp(32), Gravity.CENTER));
             target.setOnClickListener(v -> {
-                Settings.LYRICS_TEXT_COLOR_SLOT.save(slot);
+                Settings.LYRICS_SHARE_TEXT_COLOR_SLOT.save(slot);
                 onChanged.run();
                 colorDialog.first.dismiss();
             });
@@ -1735,62 +1725,6 @@ final class LyricsShareDialog {
         return null;
     }
 
-    /**
-     * Decodes the picked photo, scaled down to at most {@link #MAX_PICKED_IMAGE_DIM} pixels per side.
-     * On Android 9 and later the photo is also turned the way its EXIF orientation says.
-     */
-    @Nullable
-    static Bitmap decodeSampledImage(Context context, Uri uri) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return decodeWithImageDecoder(context, uri);
-            }
-            return decodeWithBitmapFactory(context, uri);
-        } catch (Throwable ex) {
-            Logger.printException(() -> "Failed decoding selected background photo", ex);
-            return null;
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.P)
-    private static Bitmap decodeWithImageDecoder(Context context, Uri uri) throws IOException {
-        ImageDecoder.Source source = ImageDecoder.createSource(context.getContentResolver(), uri);
-        return ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
-            Size size = info.getSize();
-            decoder.setTargetSampleSize(sampleSizeFor(size.getWidth(), size.getHeight()));
-            // The card is drawn on a software canvas, which cannot draw hardware bitmaps.
-            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-        });
-    }
-
-    @Nullable
-    private static Bitmap decodeWithBitmapFactory(Context context, Uri uri) throws IOException {
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-            if (in == null) return null;
-            BitmapFactory.decodeStream(in, null, bounds);
-        }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            return null;
-        }
-        BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-        decodeOpts.inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight);
-        decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-            if (in == null) return null;
-            return BitmapFactory.decodeStream(in, null, decodeOpts);
-        }
-    }
-
-    private static int sampleSizeFor(int width, int height) {
-        int sample = 1;
-        while (width / sample > MAX_PICKED_IMAGE_DIM || height / sample > MAX_PICKED_IMAGE_DIM) {
-            sample *= 2;
-        }
-        return sample;
-    }
-
     @SuppressWarnings("deprecation")
     public static class PhotoPickerFragment extends Fragment {
         private static final int REQ_CODE = 0xC492;
@@ -1845,7 +1779,7 @@ final class LyricsShareDialog {
             }
             Uri uri = data.getData();
             Utils.runOnBackgroundThread(() -> {
-                Bitmap decoded = decodeSampledImage(ctx, uri);
+                Bitmap decoded = LyricsBackgroundStyle.decodeSampledImage(ctx, uri);
                 Utils.runOnMainThread(() -> cb.onComplete(decoded, decoded == null));
             });
         }

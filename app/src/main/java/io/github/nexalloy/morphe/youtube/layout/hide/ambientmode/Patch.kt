@@ -2,6 +2,8 @@ package io.github.nexalloy.morphe.youtube.layout.hide.ambientmode
 
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.media.MediaCodec
+import android.os.Build
 import android.os.PowerManager
 import android.util.Base64
 import android.view.View
@@ -10,9 +12,11 @@ import app.morphe.extension.shared.ResourceUtils
 import app.morphe.extension.shared.settings.preference.SeekBarPreference
 import app.morphe.extension.youtube.ambientlight.AmbientLightController
 import app.morphe.extension.youtube.patches.AmbientModePatch
+import app.morphe.extension.youtube.settings.Settings
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.shared.layout.theme.lithoColorHookPatch
 import io.github.nexalloy.morphe.shared.layout.theme.lithoDrawableColorHook
+import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.NonInteractivePreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
@@ -84,6 +88,7 @@ val AmbientMode = patch(
                     tag = SeekBarPreference::class.java,
                     selectable = true
                 ),
+                ListPreference("morphe_enhanced_ambient_mode_battery_saving"),
                 SwitchPreference("morphe_bypass_ambient_mode_restrictions", summary = true),
                 SwitchPreference("morphe_disable_ambient_mode"),
                 SwitchPreference("morphe_disable_fullscreen_ambient_mode"),
@@ -103,6 +108,69 @@ val AmbientMode = patch(
     // The video time drives the captures of the video surface.
     videoTimeHook { videoTime ->
         AmbientLightController.setVideoTime(videoTime)
+    }
+
+    // Battery saving captures the video less often, and a scene cut as it goes to the screen.
+    // The coded frames are followed from decoder input to output release (including flush on seek).
+    // Both Enhanced Ambient mode and Battery saving require an app restart to take effect, so
+    // only install MediaCodec hooks when battery saving is actually active for this session.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        Settings.ENHANCED_AMBIENT_MODE.get() &&
+        Settings.ENHANCED_AMBIENT_MODE_BATTERY_SAVING.get() != AmbientLightController.BatterySaving.OFF
+    ) {
+        // Before the call, while the input buffer still holds the coded frame.
+        MediaCodec::class.java.getDeclaredMethod(
+            "queueInputBuffer",
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Long::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        ).hookMethod {
+            before {
+                AmbientLightController.onCodecInput(
+                    it.thisObject as MediaCodec,
+                    it.args[0] as Int,
+                    it.args[1] as Int,
+                    it.args[2] as Int,
+                    it.args[3] as Long,
+                    it.args[4] as Int,
+                )
+            }
+        }
+        MediaCodec::class.java.getDeclaredMethod(
+            "releaseOutputBuffer",
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        ).hookMethod {
+            before {
+                AmbientLightController.onOutputBufferReleased(
+                    it.thisObject as MediaCodec,
+                    it.args[0] as Int,
+                    it.args[1] as Boolean,
+                )
+            }
+        }
+        MediaCodec::class.java.getDeclaredMethod(
+            "releaseOutputBuffer",
+            Int::class.javaPrimitiveType,
+            Long::class.javaPrimitiveType,
+        ).hookMethod {
+            after {
+                if (!it.hasThrowable()) {
+                    AmbientLightController.onVideoFrameReleased(
+                        it.thisObject as MediaCodec,
+                        it.args[0] as Int,
+                        it.args[1] as Long,
+                    )
+                }
+            }
+        }
+        MediaCodec::class.java.getDeclaredMethod("flush").hookMethod {
+            before {
+                AmbientLightController.onCodecFlushed(it.thisObject as MediaCodec)
+            }
+        }
     }
 
     run {

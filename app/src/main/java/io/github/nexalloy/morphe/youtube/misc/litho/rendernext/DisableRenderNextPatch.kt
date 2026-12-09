@@ -7,6 +7,7 @@ import io.github.nexalloy.morphe.youtube.misc.fix.imagegradient.fixImageGradient
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_29_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_35_or_greater
+import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_46_or_greater
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
 
@@ -82,5 +83,12 @@ val disableRenderNextPatch = patch(
                 if (it.args[0] == 1073830434) it.result = false
             }
         })
+    }
+
+    if (is_21_46_or_greater) {
+        // Do not send the Elements runtime metadata with the requests. With it, the server sends
+        // elements materialized by the app from a component template, which can style them with
+        // CSS that Litho cannot style.
+        insertLiteralOverride(45864244L, false)
     }
 }

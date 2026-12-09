@@ -16,6 +16,7 @@ import android.preference.PreferenceScreen;
 import app.morphe.extension.reddit.patches.AlwaysShowHidePatch;
 import app.morphe.extension.reddit.patches.AutoModeratorCommentsPatch;
 import app.morphe.extension.reddit.patches.CollapseAllCommentsPatch;
+import app.morphe.extension.reddit.patches.CollapsedHeadersPatch;
 import app.morphe.extension.reddit.patches.ColorizeCommentIndentLinesPatch;
 import app.morphe.extension.reddit.patches.CommentEmojiReplyPatch;
 import app.morphe.extension.reddit.patches.CopyTextPatch;
@@ -64,14 +65,17 @@ import app.morphe.extension.reddit.patches.RemoveSubRedditDialogPatch;
 import app.morphe.extension.reddit.patches.SearchHiddenProfilesPatch;
 import app.morphe.extension.reddit.patches.SeeThroughStatusBarPatch;
 import app.morphe.extension.reddit.patches.ShowFlairsInHomeFeedPatch;
+import app.morphe.extension.reddit.patches.ShowPostTextInFeedPatch;
 import app.morphe.extension.reddit.patches.ShowViewCountPatch;
 import app.morphe.extension.reddit.patches.SkipMaturePostDialogPatch;
+import app.morphe.extension.reddit.patches.SnapFeedScrollPatch;
 import app.morphe.extension.reddit.patches.SwipeUpForCommentsPatch;
 import app.morphe.extension.reddit.patches.TabletGridFeedPatch;
 import app.morphe.extension.reddit.patches.ThemePatch;
 import app.morphe.extension.reddit.patches.ThemePatch.ThemeBackground;
 import app.morphe.extension.reddit.patches.VideoPipPatch;
 import app.morphe.extension.reddit.patches.VideoPlaybackSpeedPatch;
+import app.morphe.extension.reddit.patches.VolumeKeyNavigationPatch;
 import app.morphe.extension.reddit.settings.Settings;
 import app.morphe.extension.reddit.settings.preference.BooleanSettingPreference;
 import app.morphe.extension.reddit.settings.preference.CustomFontFilePreference;
@@ -79,6 +83,7 @@ import app.morphe.extension.reddit.settings.preference.CustomFontTogglePreferenc
 import app.morphe.extension.reddit.settings.preference.ForceSystemFontPreference;
 import app.morphe.extension.reddit.settings.preference.NumberSettingPreference;
 import app.morphe.extension.reddit.settings.preference.PostSidePanelWidthPreference;
+import app.morphe.extension.reddit.settings.preference.SeekBarSettingPreference;
 import app.morphe.extension.reddit.settings.preference.ThemeAccentPreference;
 import app.morphe.extension.reddit.settings.preference.ThemePresetPreference;
 import app.morphe.extension.reddit.settings.preference.ThemeWallpaperPreference;
@@ -155,7 +160,11 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
                 DoubleTapUpvotePatch.isPatchIncluded() ||
                 CommentEmojiReplyPatch.isPatchIncluded() ||
                 DefaultVideoQualityPatch.isPatchIncluded() ||
-                VideoPipPatch.isPatchIncluded();
+                VideoPipPatch.isPatchIncluded() ||
+                CollapsedHeadersPatch.isPatchIncluded() ||
+                VolumeKeyNavigationPatch.isPatchIncluded() ||
+                SnapFeedScrollPatch.isPatchIncluded() ||
+                ShowPostTextInFeedPatch.isPatchIncluded();
     }
 
     @Override
@@ -669,6 +678,38 @@ public class LayoutPreferenceCategory extends ConditionalPreferenceCategory {
             addPreference(new BooleanSettingPreference(
                     context,
                     Settings.COMMENT_EMOJI_REPLY
+            ));
+        }
+
+        if (CollapsedHeadersPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.COLLAPSED_PAGE_HEADERS
+            ));
+        }
+
+        if (VolumeKeyNavigationPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.VOLUME_KEY_NAVIGATION
+            ));
+        }
+
+        if (SnapFeedScrollPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.SNAP_FEED_SCROLL
+            ));
+        }
+
+        if (ShowPostTextInFeedPatch.isPatchIncluded()) {
+            addPreference(new BooleanSettingPreference(
+                    context,
+                    Settings.SHOW_POST_TEXT_IN_FEED
+            ));
+            addPreference(new SeekBarSettingPreference(
+                    context,
+                    Settings.POST_TEXT_IN_FEED_MAX_LINES
             ));
         }
     }

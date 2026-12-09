@@ -41,7 +41,7 @@ import io.github.nexalloy.morphe.music.layout.miniplayer.miniplayerPreviousNextB
 import io.github.nexalloy.morphe.music.layout.buttons.action.hideMusicActionButtonsPatch
 import io.github.nexalloy.morphe.music.layout.hide.flyoutmenu.hideFlyoutMenuComponentsPatch
 import io.github.nexalloy.morphe.music.layout.hide.general.hideLayoutComponentsPatch
-import io.github.nexalloy.morphe.music.layout.applemusicartwork.appleMusicArtworkPatch
+import io.github.nexalloy.morphe.music.layout.animatedartwork.animatedArtworkPatch
 import io.github.nexalloy.morphe.music.layout.hide.settingsmenu.hideSettingsMenuFilterPatch
 import io.github.nexalloy.morphe.music.layout.hide.notifications.hideNotificationsPatch
 import io.github.nexalloy.morphe.music.layout.orientation.forcePortraitOrientationPatch
@@ -92,7 +92,7 @@ val YTMusicPatches = arrayOf(
     hideMusicActionButtonsPatch,
     hideFlyoutMenuComponentsPatch,
     hideLayoutComponentsPatch,
-    appleMusicArtworkPatch,
+    animatedArtworkPatch,
     hideSettingsMenuFilterPatch,
     hideNotificationsPatch,
     disableAudioDuckingPatch,
